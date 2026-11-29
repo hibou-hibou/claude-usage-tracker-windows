@@ -95,9 +95,10 @@ claude.ai page may only call one app command (`cut_fetch_result`, see `src-tauri
 (`npx tauri dev` for a debug run).
 
 **Release:** bump the version in `src-tauri/tauri.conf.json` (and, to keep them in sync,
-`src-tauri/Cargo.toml` and `package.json`), add a changelog entry below, commit, then tag and
-push: `git tag v0.2.0 && git push origin v0.2.0`. The `Release` workflow builds the installer and
-publishes the GitHub Release plus the signed `latest.json` that installed copies update from. It
+`src-tauri/Cargo.toml` and `package.json`), add a changelog entry below, and push to `main`. A
+version change in `tauri.conf.json` triggers the `Release` workflow, which builds the installer,
+creates the `vX.Y.Z` tag and GitHub Release, and uploads the signed `latest.json` that installed
+copies update from (it can also be run by hand from the Actions tab). It
 needs two repository secrets: `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (the updater signing key; its public half is in
 `tauri.conf.json`). Losing that key means installed copies can't auto-update to newer builds.
