@@ -1,0 +1,51 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Claude Usage Tracker",
+  "version": "0.1.0",
+  "identifier": "io.github.hibou-hibou.claude-usage-tracker",
+  "build": {
+    "frontendDist": "../ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "createUpdaterArtifacts": true,
+    "publisher": "hibou-hibou",
+    "shortDescription": "Claude usage in your tray",
+    "longDescription": "Shows your claude.ai 5-hour, weekly and per-model usage in the Windows tray and as a small pill over Claude Desktop.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper"
+      },
+      "nsis": {
+        "installMode": "currentUser"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM4NTA0RTI4QUFEMjM1NzMKUldSek5kS3FLRTVReUgrMGwyb1hEL0tZTkVuekFzcUg4ZFd3YVpGTmRoU2hjZXRESkwwRFk4eGEK",
+      "endpoints": [
+        "https://github.com/hibou-hibou/claude-usage-tracker-windows/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  }
+}

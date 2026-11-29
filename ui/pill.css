@@ -1,0 +1,69 @@
+/* Transparent window: only the pill (and panel when open) is visible. The
+   window is resized to fit them exactly (pill.js), so it never blocks
+   clicks on Claude around them. */
+html,
+body {
+  background: transparent;
+  overflow: hidden;
+}
+
+#root {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+  padding: 2px;
+}
+
+#pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 600 11.5px/1 "Segoe UI", system-ui, sans-serif;
+  color: #f2f0ed;
+  background: rgba(38, 38, 36, 0.94);
+  border-radius: 999px;
+  padding: 7px 11px;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+#dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #706e6b;
+}
+
+#panel {
+  width: 270px;
+  color: #f2f0ed;
+  background: rgba(38, 38, 36, 0.97);
+  border-radius: 10px;
+  padding: 12px 12px 8px;
+  --muted: #a8a6a2;
+  --track: rgba(255, 255, 255, 0.15);
+  --line: rgba(255, 255, 255, 0.25);
+  font-size: 12px;
+}
+
+#panel .bar-row {
+  grid-template-columns: 96px 1fr 36px;
+  margin-bottom: 6px;
+}
+
+.panel-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 10.5px;
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+  margin-top: 4px;
+}
+
+#freshness.stale {
+  color: #f5a623;
+}

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-cut-fetch-result"
+description = "Enables the cut_fetch_result command without any pre-configured scope."
+commands.allow = ["cut_fetch_result"]
+
+[[permission]]
+identifier = "deny-cut-fetch-result"
+description = "Denies the cut_fetch_result command without any pre-configured scope."
+commands.deny = ["cut_fetch_result"]

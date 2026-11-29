@@ -1,0 +1,30 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Claude usage pill</title>
+  <link rel="stylesheet" href="common.css" />
+  <link rel="stylesheet" href="pill.css" />
+</head>
+<body>
+  <div id="root">
+    <div id="panel" hidden>
+      <div id="tabs" class="tabs"></div>
+      <div id="bars"></div>
+      <div class="panel-footer">
+        <span id="freshness"></span>
+        <span>
+          <button type="button" id="open-log" class="link">Usage log</button> ·
+          <button type="button" id="hide-pill" class="link" title="Turn the floating pill off (turn it back on from the tray icon's menu)">Hide pill</button>
+        </span>
+      </div>
+    </div>
+    <div id="pill" title="Claude usage - click for details, drag to move">
+      <span id="dot"></span>
+      <span id="pill-text">Usage —</span>
+    </div>
+  </div>
+  <script src="common.js"></script>
+  <script src="pill.js"></script>
+</body>
+</html>

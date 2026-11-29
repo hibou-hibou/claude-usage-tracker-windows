@@ -1,0 +1,32 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Claude usage log</title>
+  <link rel="stylesheet" href="common.css" />
+  <link rel="stylesheet" href="log.css" />
+</head>
+<body>
+  <header>
+    <h1>Usage log</h1>
+    <p class="muted">
+      A row each time your usage changes, so a jump you didn't expect is easy to spot. Changes of 3
+      points or more are highlighted. Kept for 30 days, on this computer only.
+    </p>
+    <div class="controls">
+      <select id="account"></select>
+      <button type="button" id="refresh">Refresh</button>
+      <button type="button" id="clear">Clear log</button>
+    </div>
+  </header>
+  <main>
+    <table>
+      <thead><tr id="head"></tr></thead>
+      <tbody id="body"></tbody>
+    </table>
+    <p id="empty" class="muted" hidden>Nothing logged yet — a row is added whenever your usage changes.</p>
+  </main>
+  <script src="common.js"></script>
+  <script src="log.js"></script>
+</body>
+</html>

@@ -1,0 +1,25 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "app-windows",
+  "description": "The app's own pages (popup, usage log, pill).",
+  "windows": [
+    "popup",
+    "log",
+    "pill"
+  ],
+  "permissions": [
+    "core:event:default",
+    "core:window:allow-hide",
+    "core:window:allow-start-dragging",
+    "allow-get-state",
+    "allow-get-history",
+    "allow-clear-history",
+    "allow-refresh-now",
+    "allow-set-primary",
+    "allow-set-pill-enabled",
+    "allow-open-log",
+    "allow-open-login",
+    "allow-pill-resize",
+    "allow-install-update"
+  ]
+}
