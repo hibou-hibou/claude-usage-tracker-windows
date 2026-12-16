@@ -187,6 +187,8 @@ mod imp {
         let _ = w.set_size(tauri::LogicalSize::new(width, height));
     }
 
+    pub fn prevent_app_nap() {}
+
     pub fn hide_pill(w: &WebviewWindow) {
         if let Some(hwnd) = hwnd_of(w) {
             unsafe {
@@ -303,6 +305,30 @@ mod imp {
             .map(|(_, _, f)| *f)
             .max_by(|a, b| area(a).total_cmp(&area(b)))
             .map(Front::Claude)
+    }
+
+    /// macOS "App Nap" slows down the timers of apps with no visible window
+    /// (this app, most of the time), stretching "every minute" to several
+    /// minutes. Declaring ongoing activity keeps checks on schedule; idle
+    /// system sleep is still allowed.
+    pub fn prevent_app_nap() {
+        use objc2::runtime::{AnyClass, AnyObject};
+        // NSActivityUserInitiatedAllowingIdleSystemSleep
+        const OPTIONS: u64 = 0x00FF_FFFF & !(1u64 << 20);
+        objc2::rc::autoreleasepool(|_| unsafe {
+            let (Some(info_class), Some(string_class)) = (AnyClass::get(c"NSProcessInfo"), AnyClass::get(c"NSString")) else {
+                return;
+            };
+            let info: *mut AnyObject = objc2::msg_send![info_class, processInfo];
+            let reason: *mut AnyObject =
+                objc2::msg_send![string_class, stringWithUTF8String: c"Checking Claude usage on schedule".as_ptr()];
+            let (Some(info), Some(reason)) = (info.as_ref(), reason.as_ref()) else { return };
+            let token: *mut AnyObject = objc2::msg_send![info, beginActivityWithOptions: OPTIONS, reason: reason];
+            // Keep the activity for the app's whole life.
+            if let Some(token) = token.as_ref() {
+                let _: *mut AnyObject = objc2::msg_send![token, retain];
+            }
+        });
     }
 
     /// Runs `f` with the window's NSWindow on the main thread (AppKit
@@ -424,6 +450,7 @@ mod imp {
         let _ = w.set_size(tauri::LogicalSize::new(width, height));
     }
     pub fn hide_pill(_: &WebviewWindow) {}
+    pub fn prevent_app_nap() {}
 }
 
 pub use imp::*;

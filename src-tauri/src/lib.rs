@@ -36,6 +36,7 @@ const PILL_WINDOW: &str = "pill";
 const CLAUDE_REST_URL: &str = "https://claude.ai/api/organizations";
 const CLAUDE_LOGIN_URL: &str = "https://claude.ai/login";
 
+const POLL_FRONT_SECS: i64 = 30; // Mac: Claude Desktop is the app in front
 const POLL_ACTIVE_SECS: i64 = 60; // Claude Desktop running
 const POLL_IDLE_SECS: i64 = 300; // not running (phone / web usage still counts)
 const POLL_RETRY_SECS: i64 = 60; // after a failed check
@@ -107,6 +108,7 @@ struct AppState {
     last_attempt_failed: AtomicBool,
     login_visible: AtomicBool,
     claude_running: AtomicBool,
+    claude_front: AtomicBool,
     popup_hidden_at: AtomicI64,
     update_version: Mutex<Option<String>>,
     menu: Mutex<Option<MenuHandles>>,
@@ -289,6 +291,8 @@ fn poll_interval_secs(app: &AppHandle) -> i64 {
         POLL_LOGIN_SECS
     } else if state.last_attempt_failed.load(Ordering::SeqCst) {
         POLL_RETRY_SECS
+    } else if cfg!(target_os = "macos") && state.claude_front.load(Ordering::SeqCst) {
+        POLL_FRONT_SECS
     } else if state.claude_running.load(Ordering::SeqCst) {
         POLL_ACTIVE_SECS
     } else {
@@ -322,7 +326,13 @@ fn start_scheduler(app: AppHandle) {
                     show_login(&app);
                 }
             }
-            let tick = if state.login_visible.load(Ordering::SeqCst) { 2 } else { 10 };
+            let tick = if state.login_visible.load(Ordering::SeqCst) {
+                2
+            } else if cfg!(target_os = "macos") {
+                5 // fine enough for the 30-second rate
+            } else {
+                10
+            };
             tokio::time::sleep(Duration::from_secs(tick)).await;
         }
     });
@@ -372,6 +382,15 @@ fn clear_history(app: AppHandle) {
 async fn refresh_now(app: AppHandle) -> Value {
     poll_once(&app, false).await;
     state_json(&app)
+}
+
+/// Opening the pill's panel: refresh unless the last check was moments ago.
+#[tauri::command]
+async fn refresh_if_stale(app: AppHandle) {
+    let last = app.state::<AppState>().last_attempt.load(Ordering::SeqCst);
+    if now_ms() - last > 10_000 {
+        poll_once(&app, false).await;
+    }
 }
 
 #[tauri::command]
@@ -830,6 +849,9 @@ fn start_pill_follower(app: AppHandle) {
                 let _ = app.emit_to(PILL_WINDOW, "pill-collapse", ());
             }
             was_own_front = own_front;
+            app.state::<AppState>()
+                .claude_front
+                .store(matches!(front, Some(Front::Claude(_)) | Some(Front::Own)), Ordering::SeqCst);
             let target = match front {
                 Some(Front::Claude(frame)) => Some(frame),
                 // The pill (or another window of ours) was clicked: keep showing.
@@ -901,7 +923,8 @@ pub fn run() {
             set_autostart,
             check_updates,
             sign_out,
-            quit_app
+            quit_app,
+            refresh_if_stale
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -921,6 +944,7 @@ pub fn run() {
                 last_attempt_failed: AtomicBool::new(false),
                 login_visible: AtomicBool::new(false),
                 claude_running: AtomicBool::new(false),
+                claude_front: AtomicBool::new(false),
                 popup_hidden_at: AtomicI64::new(0),
                 update_version: Mutex::new(None),
                 menu: Mutex::new(None),
@@ -938,6 +962,7 @@ pub fn run() {
 
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
+            claude_desktop::prevent_app_nap();
 
             create_claude_window(&handle)?;
             create_pill_window(&handle)?;

@@ -63,6 +63,14 @@ function barRow(label, block) {
   return row;
 }
 
+// "just now" / "25s ago" / "3m ago" for the last successful check.
+function agoLabel(ts) {
+  const secs = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (secs < 5) return 'just now';
+  if (secs < 60) return `${secs}s ago`;
+  return `${Math.round(secs / 60)}m ago`;
+}
+
 function link(text, onClick) {
   const a = document.createElement('a');
   a.textContent = text;
@@ -180,7 +188,8 @@ function render() {
     statusEl.classList.add('stale');
     statusEl.textContent = `${stale.charAt(0).toUpperCase()}${stale.slice(1)}${status.lastError ? ` (${status.lastError})` : ''}`;
   } else {
-    statusEl.textContent = note || (state.claudeRunning ? 'Refreshed every minute while Claude is running' : 'Refreshed every 5 minutes');
+    const rate = state.claudeRunning ? 'every 30s while Claude is in front' : 'every 5 minutes';
+    statusEl.textContent = note || `Updated ${agoLabel(status.lastSuccessAt)} · ${rate}`;
   }
 
   const set = (act, text, fn) => {
@@ -245,6 +254,7 @@ window.addEventListener('mouseup', () => {
   if (open && state) viewOrgId = state.primaryOrgId || viewOrgId; // open on the pill's account
   panel.classList.toggle('open', open);
   render();
+  if (open) invoke('refresh_if_stale'); // fresh numbers when you look
 });
 
 // Clicking back into Claude (or another app) closes the panel.
@@ -263,3 +273,7 @@ invoke('get_state').then((s) => {
   render();
 });
 keepFresh(render);
+// Keep "Updated Xs ago" ticking while the panel is open.
+setInterval(() => {
+  if (panel.classList.contains('open')) render();
+}, 5000);

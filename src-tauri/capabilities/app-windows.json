@@ -25,6 +25,7 @@
     "allow-set-autostart",
     "allow-check-updates",
     "allow-sign-out",
-    "allow-quit-app"
+    "allow-quit-app",
+    "allow-refresh-if-stale"
   ]
 }

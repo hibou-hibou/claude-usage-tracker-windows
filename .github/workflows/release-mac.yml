@@ -15,6 +15,11 @@ on:
 permissions:
   contents: write
 
+# One Mac release at a time, so two can't replace the update feed at once.
+concurrency:
+  group: release-mac
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: macos-latest

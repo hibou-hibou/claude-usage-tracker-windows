@@ -136,7 +136,14 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
 
 ## Changelog
 
-### Mac 0.2.3
+### Mac 0.2.4
+- **Usage updates more often and on time:** every 30 seconds while Claude is the app in front
+  (every minute while it's running in the background, every 5 minutes otherwise), and right away
+  when you open the pill's panel. macOS "App Nap" had been slowing the app's timer down while it
+  had no visible window, so "every minute" could stretch to several minutes; it's now exempt (idle
+  sleep still works).
+- The panel says **when the numbers were last updated** ("Updated 25s ago") - the Chrome extension
+  (1.9.3) shows the same, so it's easy to see which one is more recent.
 - **The pill stays on Claude's main window** when Claude opens a dialog (e.g. the "Add folders"
   file picker) instead of jumping to the dialog's corner.
 
@@ -169,7 +176,8 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
 - No change in behaviour: the code that finds Claude Desktop and places the pill was reorganised to
   share the pill logic with the Mac version, and the shared code gained what Mac 0.2.1 needs
   (account follow-mode, pill commands, closing the pill's panel when another app comes to the
-  front) - all off, unused or never triggered on Windows. Ships with the next Windows release.
+  front, faster checks while Claude is in front, App Nap) - all off, unused or never triggered on
+  Windows. Ships with the next Windows release.
 
 ### Windows 0.1.0
 - First version: tray icon with usage %, click-view with 5-hour / weekly / per-model (Fable)
