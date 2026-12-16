@@ -136,6 +136,10 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
 
 ## Changelog
 
+### Mac 0.2.3
+- **The pill stays on Claude's main window** when Claude opens a dialog (e.g. the "Add folders"
+  file picker) instead of jumping to the dialog's corner.
+
 ### Mac 0.2.2
 - **One click opens the pill's panel** (before, the first click only switched to the app and a
   second click opened it).

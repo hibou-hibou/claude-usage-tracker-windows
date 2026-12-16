@@ -255,6 +255,8 @@ mod imp {
         }
         let list = copy_window_info(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID)?;
         let own_pid = std::process::id() as f64;
+        // Normal on-screen app windows, front to back: (owner pid, owner name, frame).
+        let mut windows = Vec::new();
         for item in list.iter() {
             let dict: CFDictionary<CFString, CFType> =
                 unsafe { CFDictionary::wrap_under_get_rule(*item as CFDictionaryRef) };
@@ -266,23 +268,41 @@ mod imp {
             if number(&dict, "kCGWindowAlpha").map_or(false, |a| a <= 0.0) {
                 continue;
             }
-            let bounds = dict.find(CFString::from_static_string("kCGWindowBounds"))?.downcast::<CFDictionary>()?;
+            let Some(bounds) = dict.find(CFString::from_static_string("kCGWindowBounds")).and_then(|b| b.downcast::<CFDictionary>()) else {
+                continue;
+            };
             let bounds: CFDictionary<CFString, CFType> =
                 unsafe { CFDictionary::wrap_under_get_rule(bounds.as_concrete_TypeRef()) };
-            let (x, y) = (number(&bounds, "X")?, number(&bounds, "Y")?);
-            let (w, h) = (number(&bounds, "Width")?, number(&bounds, "Height")?);
+            let (Some(x), Some(y), Some(w), Some(h)) =
+                (number(&bounds, "X"), number(&bounds, "Y"), number(&bounds, "Width"), number(&bounds, "Height"))
+            else {
+                continue;
+            };
             if w < 50.0 || h < 50.0 {
                 continue; // stray tiny windows (status items, helpers)
             }
-            if number(&dict, "kCGWindowOwnerPID") == Some(own_pid) {
-                return Some(Front::Own);
-            }
-            if string(&dict, "kCGWindowOwnerName").as_deref() == Some(CLAUDE_APP_NAME) {
-                return Some(Front::Claude(Frame { left: x, top: y, right: x + w, bottom: y + h }));
-            }
+            let (Some(pid), Some(name)) = (number(&dict, "kCGWindowOwnerPID"), string(&dict, "kCGWindowOwnerName")) else {
+                continue;
+            };
+            windows.push((pid, name, Frame { left: x, top: y, right: x + w, bottom: y + h }));
+        }
+        let (front_pid, front_name, _) = windows.first()?;
+        if *front_pid == own_pid {
+            return Some(Front::Own);
+        }
+        if front_name != CLAUDE_APP_NAME {
             return Some(Front::Other);
         }
-        None
+        // Claude is in front - attach to its main window (its largest), not
+        // to whatever dialog of its is on top (e.g. the "Add folders" file
+        // picker), so the pill doesn't jump around.
+        let area = |f: &Frame| (f.right - f.left) * (f.bottom - f.top);
+        windows
+            .iter()
+            .filter(|(pid, _, _)| pid == front_pid)
+            .map(|(_, _, f)| *f)
+            .max_by(|a, b| area(a).total_cmp(&area(b)))
+            .map(Front::Claude)
     }
 
     /// Runs `f` with the window's NSWindow on the main thread (AppKit
