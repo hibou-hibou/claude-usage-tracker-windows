@@ -235,7 +235,24 @@ mod imp {
         Some(dict.find(CFString::from_static_string(key))?.downcast::<CFString>()?.to_string())
     }
 
+    /// The active app's pid. Clicking the pill makes this app the active
+    /// one without putting any of its normal windows on top (the pill floats
+    /// above them), so the window list alone can't tell.
+    fn active_app_pid() -> Option<i32> {
+        use objc2::runtime::{AnyClass, AnyObject};
+        objc2::rc::autoreleasepool(|_| unsafe {
+            let workspace_class = AnyClass::get(c"NSWorkspace")?;
+            let workspace: *mut AnyObject = objc2::msg_send![workspace_class, sharedWorkspace];
+            let app: *mut AnyObject = objc2::msg_send![workspace.as_ref()?, frontmostApplication];
+            let pid: i32 = objc2::msg_send![app.as_ref()?, processIdentifier];
+            Some(pid)
+        })
+    }
+
     pub fn front() -> Option<Front> {
+        if active_app_pid() == Some(std::process::id() as i32) {
+            return Some(Front::Own);
+        }
         let list = copy_window_info(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID)?;
         let own_pid = std::process::id() as f64;
         for item in list.iter() {

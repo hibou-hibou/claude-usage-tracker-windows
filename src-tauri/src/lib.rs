@@ -793,6 +793,9 @@ fn create_pill_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .skip_taskbar(true)
         .always_on_top(true)
         .focused(false)
+        // macOS: the first click on the pill (while Claude is the active app)
+        // counts as a click, instead of only bringing this app forward.
+        .accept_first_mouse(true)
         .visible(false)
         .build()?;
     claude_desktop::prepare_pill(&w);
@@ -809,6 +812,7 @@ fn start_pill_follower(app: AppHandle) {
         let mut last_claude: Option<claude_desktop::Frame> = None;
         let mut last_set: Option<(f64, f64)> = None;
         let mut offset_dirty_since: Option<std::time::Instant> = None;
+        let mut was_own_front = false;
         loop {
             std::thread::sleep(Duration::from_millis(150));
             let Some(pill) = app.get_webview_window(PILL_WINDOW) else { continue };
@@ -816,7 +820,17 @@ fn start_pill_follower(app: AppHandle) {
             let enabled = state.settings.lock().unwrap().pill_enabled;
             let visible = claude_desktop::pill_visible(&pill);
 
-            let target = match claude_desktop::front() {
+            let front = claude_desktop::front();
+            // Leaving this app (e.g. clicking back into Claude) after using
+            // the pill closes its panel. On the Mac, clicking the pill makes
+            // this app the active one; on Windows the pill never takes focus,
+            // so this doesn't happen there.
+            let own_front = matches!(front, Some(Front::Own));
+            if was_own_front && !own_front {
+                let _ = app.emit_to(PILL_WINDOW, "pill-collapse", ());
+            }
+            was_own_front = own_front;
+            let target = match front {
                 Some(Front::Claude(frame)) => Some(frame),
                 // The pill (or another window of ours) was clicked: keep showing.
                 Some(Front::Own) if visible => last_claude,

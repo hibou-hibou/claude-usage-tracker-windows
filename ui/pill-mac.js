@@ -114,6 +114,10 @@ function render() {
       .sort((a, b) => new Date(a) - new Date(b))[0];
     tip = [nextReset ? pillResetLabel(nextReset) : '', stale].filter(Boolean).join(' · ');
   }
+  if (state.updateVersion) {
+    pillText.textContent += ' ↑';
+    tip = [tip, `Update ${state.updateVersion} available - open to install`].filter(Boolean).join(' · ');
+  }
   pill.title = [primaryOrg ? primaryOrg.name : '', tip].filter(Boolean).join(' - ');
 
   // ---- Panel: account tabs
@@ -240,6 +244,13 @@ window.addEventListener('mouseup', () => {
   const open = !panel.classList.contains('open');
   if (open && state) viewOrgId = state.primaryOrgId || viewOrgId; // open on the pill's account
   panel.classList.toggle('open', open);
+  render();
+});
+
+// Clicking back into Claude (or another app) closes the panel.
+listen('pill-collapse', () => {
+  if (!panel.classList.contains('open')) return;
+  panel.classList.remove('open');
   render();
 });
 

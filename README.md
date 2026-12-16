@@ -136,11 +136,11 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
 
 ## Changelog
 
-### Mac 0.2.0
-- **First Mac version** (Apple silicon and Intel): your usage % in the menu bar next to a coloured
-  dot, the click-view, the usage log, and the floating pill over the Claude desktop app while it's
-  in front (also over full-screen Claude, without taking focus from it). A menu-bar app with no
-  Dock icon; opens at login and updates itself from its own Mac update feed.
+### Mac 0.2.2
+- **One click opens the pill's panel** (before, the first click only switched to the app and a
+  second click opened it).
+- **Clicking back into Claude (or any other app) closes the panel.**
+- A small **↑** on the pill when an update is waiting; open the panel to install it.
 
 ### Mac 0.2.1
 - **No menu-bar item any more:** everything it had (usage log, refresh, open at login, check for /
@@ -155,11 +155,17 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
 - The panel now always says what's wrong when there are no numbers (not logged in, or the reason
   usage can't be read), with a Log in link.
 
+### Mac 0.2.0
+- **First Mac version** (Apple silicon and Intel): your usage % in the menu bar next to a coloured
+  dot, the click-view, the usage log, and the floating pill over the Claude desktop app while it's
+  in front (also over full-screen Claude, without taking focus from it). A menu-bar app with no
+  Dock icon; opens at login and updates itself from its own Mac update feed.
+
 ### Windows — not yet released
 - No change in behaviour: the code that finds Claude Desktop and places the pill was reorganised to
   share the pill logic with the Mac version, and the shared code gained what Mac 0.2.1 needs
-  (account follow-mode, pill commands) - all off or unused on Windows. Ships with the next Windows
-  release.
+  (account follow-mode, pill commands, closing the pill's panel when another app comes to the
+  front) - all off, unused or never triggered on Windows. Ships with the next Windows release.
 
 ### Windows 0.1.0
 - First version: tray icon with usage %, click-view with 5-hour / weekly / per-model (Fable)
