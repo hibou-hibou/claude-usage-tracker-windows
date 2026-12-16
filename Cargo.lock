@@ -489,6 +489,9 @@ dependencies = [
 name = "claude-usage-tracker"
 version = "0.1.0"
 dependencies = [
+ "core-foundation 0.10.1",
+ "core-graphics",
+ "objc2",
  "serde",
  "serde_json",
  "tauri",

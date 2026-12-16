@@ -1,25 +1,43 @@
-//! Finding the Claude Desktop app on Windows: is it running, is it the window
-//! in front, and where is that window - so the floating pill can sit on it
-//! and only show while Claude is in front.
+//! Finding the Claude Desktop app - is it running, is it the window in
+//! front, and where is that window - and showing the pill over it without
+//! taking focus away from it. One interface, implemented for Windows and
+//! macOS.
 //!
-//! Claude Desktop's process is `claude.exe` (both the classic installer and
-//! the Microsoft Store/MSIX build). The Claude Code CLI is also `claude.exe`,
-//! but it lives in a console/terminal window, which is filtered out by window
-//! class below. Counting it as "running" for the polling rate is fine - its
-//! usage counts against the same limits.
+//! Coordinates are in whatever unit each platform positions windows in most
+//! directly: physical pixels on Windows, points (logical pixels) on macOS.
+//! Only the pill follower in lib.rs uses them, always within one platform.
 
-/// A window rectangle in physical screen pixels.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Rect {
-    pub left: i32,
-    pub top: i32,
-    pub right: i32,
-    pub bottom: i32,
+/// A window's rectangle in screen coordinates (see the unit note above).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Frame {
+    pub left: f64,
+    pub top: f64,
+    pub right: f64,
+    pub bottom: f64,
 }
+
+/// What's in front right now.
+pub enum Front {
+    /// Claude Desktop, with its window frame.
+    Claude(Frame),
+    /// One of this app's own windows (e.g. the pill was just clicked).
+    Own,
+    Other,
+}
+
+// ---------------------------------------------------------------------------
+// Windows
+// ---------------------------------------------------------------------------
+//
+// Claude Desktop's process is `claude.exe` (classic installer and Microsoft
+// Store build alike). The Claude Code CLI is also `claude.exe`, but it lives
+// in a console/terminal window, filtered out by window class. Counting it as
+// "running" for the polling rate is fine: its usage counts too.
 
 #[cfg(windows)]
 mod imp {
-    use super::Rect;
+    use super::{Frame, Front};
+    use tauri::WebviewWindow;
     use windows::core::PWSTR;
     use windows::Win32::Foundation::{CloseHandle, HWND, RECT};
     use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_EXTENDED_FRAME_BOUNDS};
@@ -42,8 +60,12 @@ mod imp {
         String::from_utf16_lossy(&buf[..end])
     }
 
-    pub fn hwnd_from_raw(raw: isize) -> HWND {
-        HWND(raw as *mut core::ffi::c_void)
+    fn hwnd_of(w: &WebviewWindow) -> Option<HWND> {
+        w.hwnd().ok().map(|h| HWND(h.0 as *mut core::ffi::c_void))
+    }
+
+    fn frame_of(r: RECT) -> Frame {
+        Frame { left: r.left as f64, top: r.top as f64, right: r.right as f64, bottom: r.bottom as f64 }
     }
 
     pub fn claude_running() -> bool {
@@ -82,38 +104,9 @@ mod imp {
         }
     }
 
-    pub struct Foreground {
-        pub hwnd: isize,
-        pub pid: u32,
-        pub is_claude: bool,
-    }
-
-    pub fn foreground() -> Option<Foreground> {
-        unsafe {
-            let hwnd = GetForegroundWindow();
-            if hwnd.0.is_null() {
-                return None;
-            }
-            let mut pid = 0u32;
-            GetWindowThreadProcessId(hwnd, Some(&mut pid));
-            let mut class = [0u16; 256];
-            let n = GetClassNameW(hwnd, &mut class);
-            let class = String::from_utf16_lossy(&class[..n.max(0) as usize]);
-            let is_console = class == "ConsoleWindowClass" || class == "CASCADIA_HOSTING_WINDOW_CLASS";
-            let is_claude = !is_console
-                && process_exe_name(pid).map_or(false, |exe| exe.eq_ignore_ascii_case(CLAUDE_EXE));
-            Some(Foreground { hwnd: hwnd.0 as isize, pid, is_claude })
-        }
-    }
-
-    pub fn is_minimized(hwnd: isize) -> bool {
-        unsafe { IsIconic(hwnd_from_raw(hwnd)).as_bool() }
-    }
-
     /// The visible frame (without the invisible resize borders Windows adds).
-    pub fn window_rect(hwnd: isize) -> Option<Rect> {
+    fn visible_frame(hwnd: HWND) -> Option<Frame> {
         unsafe {
-            let hwnd = hwnd_from_raw(hwnd);
             let mut r = RECT::default();
             let dwm_ok = DwmGetWindowAttribute(
                 hwnd,
@@ -125,31 +118,64 @@ mod imp {
             if !dwm_ok && GetWindowRect(hwnd, &mut r).is_err() {
                 return None;
             }
-            Some(Rect { left: r.left, top: r.top, right: r.right, bottom: r.bottom })
+            Some(frame_of(r))
         }
     }
 
-    pub fn raw_window_rect(hwnd: isize) -> Option<Rect> {
+    pub fn front() -> Option<Front> {
         unsafe {
-            let mut r = RECT::default();
-            GetWindowRect(hwnd_from_raw(hwnd), &mut r).ok()?;
-            Some(Rect { left: r.left, top: r.top, right: r.right, bottom: r.bottom })
+            let hwnd = GetForegroundWindow();
+            if hwnd.0.is_null() {
+                return None;
+            }
+            let mut pid = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut pid));
+            if pid == std::process::id() {
+                return Some(Front::Own);
+            }
+            let mut class = [0u16; 256];
+            let n = GetClassNameW(hwnd, &mut class);
+            let class = String::from_utf16_lossy(&class[..n.max(0) as usize]);
+            let is_console = class == "ConsoleWindowClass" || class == "CASCADIA_HOSTING_WINDOW_CLASS";
+            let is_claude = !is_console
+                && process_exe_name(pid).map_or(false, |exe| exe.eq_ignore_ascii_case(CLAUDE_EXE));
+            if !is_claude || IsIconic(hwnd).as_bool() {
+                return Some(Front::Other);
+            }
+            Some(visible_frame(hwnd).map_or(Front::Other, Front::Claude))
         }
     }
 
-    pub fn is_visible(hwnd: isize) -> bool {
-        unsafe { IsWindowVisible(hwnd_from_raw(hwnd)).as_bool() }
+    /// A "tool window" that clicking doesn't activate: no taskbar button, and
+    /// clicking the pill doesn't pull focus from Claude.
+    pub fn prepare_pill(w: &WebviewWindow) {
+        let Some(hwnd) = hwnd_of(w) else { return };
+        unsafe {
+            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize);
+        }
     }
 
-    /// Show (or move) a window on top without activating it - so the pill
-    /// appearing never takes keyboard focus away from Claude.
-    pub fn show_at_no_activate(hwnd: isize, x: i32, y: i32) {
+    pub fn pill_frame(w: &WebviewWindow) -> Option<Frame> {
+        let hwnd = hwnd_of(w)?;
+        let mut r = RECT::default();
+        unsafe { GetWindowRect(hwnd, &mut r).ok()? };
+        Some(frame_of(r))
+    }
+
+    pub fn pill_visible(w: &WebviewWindow) -> bool {
+        hwnd_of(w).map_or(false, |h| unsafe { IsWindowVisible(h).as_bool() })
+    }
+
+    /// Show/move on top without activating it.
+    pub fn show_pill_at(w: &WebviewWindow, x: f64, y: f64) {
+        let Some(hwnd) = hwnd_of(w) else { return };
         unsafe {
             let _ = SetWindowPos(
-                hwnd_from_raw(hwnd),
+                hwnd,
                 Some(HWND_TOPMOST),
-                x,
-                y,
+                x.round() as i32,
+                y.round() as i32,
                 0,
                 0,
                 SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW,
@@ -157,33 +183,158 @@ mod imp {
         }
     }
 
-    pub fn hide(hwnd: isize) {
-        unsafe {
-            let _ = ShowWindow(hwnd_from_raw(hwnd), SW_HIDE);
-        }
-    }
-
-    /// Make a window a "tool window" that clicking doesn't activate: no
-    /// taskbar button, and clicking the pill doesn't pull focus from Claude.
-    pub fn make_no_activate(hwnd: isize) {
-        unsafe {
-            let hwnd = hwnd_from_raw(hwnd);
-            let ex = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
-            SetWindowLongPtrW(hwnd, GWL_EXSTYLE, ex | (WS_EX_NOACTIVATE.0 | WS_EX_TOOLWINDOW.0) as isize);
+    pub fn hide_pill(w: &WebviewWindow) {
+        if let Some(hwnd) = hwnd_of(w) {
+            unsafe {
+                let _ = ShowWindow(hwnd, SW_HIDE);
+            }
         }
     }
 }
 
-#[cfg(windows)]
-pub use imp::*;
+// ---------------------------------------------------------------------------
+// macOS
+// ---------------------------------------------------------------------------
+//
+// Claude Desktop is the app named "Claude". The front window comes from the
+// window server's on-screen list (front to back): the first normal-level
+// window belongs to the app in front. Owner name, pid and bounds are readable
+// without the Screen Recording permission (only window titles need that).
+
+#[cfg(target_os = "macos")]
+mod imp {
+    use super::{Frame, Front};
+    use core_foundation::base::{CFType, TCFType};
+    use core_foundation::dictionary::{CFDictionary, CFDictionaryRef};
+    use core_foundation::number::CFNumber;
+    use core_foundation::string::CFString;
+    use core_graphics::window::{
+        copy_window_info, kCGNullWindowID, kCGWindowListExcludeDesktopElements, kCGWindowListOptionOnScreenOnly,
+    };
+    use tauri::{LogicalPosition, WebviewWindow};
+
+    const CLAUDE_APP_NAME: &str = "Claude";
+
+    pub fn claude_running() -> bool {
+        // Claude Desktop ("Claude") or the Claude Code CLI ("claude").
+        std::process::Command::new("/usr/bin/pgrep")
+            .args(["-x", "-i", "-q", "claude"])
+            .status()
+            .map_or(false, |s| s.success())
+    }
+
+    fn number(dict: &CFDictionary<CFString, CFType>, key: &'static str) -> Option<f64> {
+        dict.find(CFString::from_static_string(key))?.downcast::<CFNumber>()?.to_f64()
+    }
+
+    fn string(dict: &CFDictionary<CFString, CFType>, key: &'static str) -> Option<String> {
+        Some(dict.find(CFString::from_static_string(key))?.downcast::<CFString>()?.to_string())
+    }
+
+    pub fn front() -> Option<Front> {
+        let list = copy_window_info(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID)?;
+        let own_pid = std::process::id() as f64;
+        for item in list.iter() {
+            let dict: CFDictionary<CFString, CFType> =
+                unsafe { CFDictionary::wrap_under_get_rule(*item as CFDictionaryRef) };
+            // Layer 0 = normal app windows (menu bar, Dock, floating panels -
+            // including our own pill and popup - are on higher layers).
+            if number(&dict, "kCGWindowLayer") != Some(0.0) {
+                continue;
+            }
+            if number(&dict, "kCGWindowAlpha").map_or(false, |a| a <= 0.0) {
+                continue;
+            }
+            let bounds = dict.find(CFString::from_static_string("kCGWindowBounds"))?.downcast::<CFDictionary>()?;
+            let bounds: CFDictionary<CFString, CFType> =
+                unsafe { CFDictionary::wrap_under_get_rule(bounds.as_concrete_TypeRef()) };
+            let (x, y) = (number(&bounds, "X")?, number(&bounds, "Y")?);
+            let (w, h) = (number(&bounds, "Width")?, number(&bounds, "Height")?);
+            if w < 50.0 || h < 50.0 {
+                continue; // stray tiny windows (status items, helpers)
+            }
+            if number(&dict, "kCGWindowOwnerPID") == Some(own_pid) {
+                return Some(Front::Own);
+            }
+            if string(&dict, "kCGWindowOwnerName").as_deref() == Some(CLAUDE_APP_NAME) {
+                return Some(Front::Claude(Frame { left: x, top: y, right: x + w, bottom: y + h }));
+            }
+            return Some(Front::Other);
+        }
+        None
+    }
+
+    /// Runs `f` with the window's NSWindow on the main thread (AppKit
+    /// requires it).
+    fn with_ns_window(w: &WebviewWindow, f: impl FnOnce(&objc2::runtime::AnyObject) + Send + 'static) {
+        let Ok(ptr) = w.ns_window() else { return };
+        let ptr = ptr as usize;
+        let _ = w.run_on_main_thread(move || {
+            if let Some(obj) = unsafe { (ptr as *mut objc2::runtime::AnyObject).as_ref() } {
+                f(obj);
+            }
+        });
+    }
+
+    /// Show on every Space and over full-screen apps (Claude may be full
+    /// screen).
+    pub fn prepare_pill(w: &WebviewWindow) {
+        const CAN_JOIN_ALL_SPACES: usize = 1 << 0;
+        const STATIONARY: usize = 1 << 4;
+        const FULL_SCREEN_AUXILIARY: usize = 1 << 8;
+        with_ns_window(w, |win| unsafe {
+            let _: () = objc2::msg_send![win, setCollectionBehavior: CAN_JOIN_ALL_SPACES | STATIONARY | FULL_SCREEN_AUXILIARY];
+        });
+    }
+
+    pub fn pill_frame(w: &WebviewWindow) -> Option<Frame> {
+        let scale = w.scale_factor().ok()?;
+        let pos = w.outer_position().ok()?.to_logical::<f64>(scale);
+        let size = w.outer_size().ok()?.to_logical::<f64>(scale);
+        Some(Frame { left: pos.x, top: pos.y, right: pos.x + size.width, bottom: pos.y + size.height })
+    }
+
+    pub fn pill_visible(w: &WebviewWindow) -> bool {
+        w.is_visible().unwrap_or(false)
+    }
+
+    /// Move, and bring to front without activating this app (a plain
+    /// show() would take keyboard focus away from Claude).
+    pub fn show_pill_at(w: &WebviewWindow, x: f64, y: f64) {
+        let _ = w.set_position(LogicalPosition::new(x, y));
+        if !pill_visible(w) {
+            with_ns_window(w, |win| unsafe {
+                let _: () = objc2::msg_send![win, orderFrontRegardless];
+            });
+        }
+    }
+
+    pub fn hide_pill(w: &WebviewWindow) {
+        let _ = w.hide();
+    }
+}
 
 // Other platforms (development builds only): no Claude Desktop detection.
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "macos")))]
 mod imp {
+    use super::{Frame, Front};
+    use tauri::WebviewWindow;
+
     pub fn claude_running() -> bool {
         false
     }
+    pub fn front() -> Option<Front> {
+        None
+    }
+    pub fn prepare_pill(_: &WebviewWindow) {}
+    pub fn pill_frame(_: &WebviewWindow) -> Option<Frame> {
+        None
+    }
+    pub fn pill_visible(_: &WebviewWindow) -> bool {
+        false
+    }
+    pub fn show_pill_at(_: &WebviewWindow, _: f64, _: f64) {}
+    pub fn hide_pill(_: &WebviewWindow) {}
 }
 
-#[cfg(not(windows))]
 pub use imp::*;

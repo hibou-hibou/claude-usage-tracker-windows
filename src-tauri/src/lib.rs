@@ -54,10 +54,11 @@ fn now_ms() -> i64 {
 struct Settings {
     #[serde(rename = "pillEnabled")]
     pill_enabled: bool,
-    /// Where the pill sits, as the distance (physical px) from Claude's
-    /// window bottom-right corner to the pill's bottom-right corner.
+    /// Where the pill sits, as the distance from Claude's window bottom-right
+    /// corner to the pill's bottom-right corner (physical px on Windows,
+    /// points on macOS - see claude_desktop.rs).
     #[serde(rename = "pillOffset")]
-    pill_offset: (i32, i32),
+    pill_offset: (f64, f64),
     #[serde(rename = "autostartConfigured")]
     autostart_configured: bool,
     #[serde(rename = "everLoggedIn")]
@@ -66,7 +67,7 @@ struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { pill_enabled: true, pill_offset: (20, 20), autostart_configured: false, ever_logged_in: false }
+        Settings { pill_enabled: true, pill_offset: (20.0, 20.0), autostart_configured: false, ever_logged_in: false }
     }
 }
 
@@ -449,6 +450,14 @@ fn refresh_tray(app: &AppHandle) {
         (max.map(|p| p.round() as u32), color, tooltip, store.status.logged_out)
     };
     if let Some(tray) = app.tray_by_id("main") {
+        // macOS: a coloured dot plus the % as menu-bar text, like native
+        // menu-bar apps. Windows: the % drawn on the tray icon itself.
+        #[cfg(target_os = "macos")]
+        {
+            let _ = tray.set_icon(Some(tray_icon::dot_image(color)));
+            let _ = tray.set_title(Some(pct.map_or("–".to_string(), |p| format!("{p}%"))));
+        }
+        #[cfg(not(target_os = "macos"))]
         let _ = tray.set_icon(Some(tray_icon::image(pct, color)));
         // Windows tray tooltips are cut off at 127 characters.
         let _ = tray.set_tooltip(Some(tooltip.chars().take(127).collect::<String>()));
@@ -467,7 +476,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let pill_on = app.state::<AppState>().settings.lock().unwrap().pill_enabled;
     let pill = CheckMenuItem::with_id(app, "pill", "Floating pill over Claude", true, pill_on, None::<&str>)?;
     let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
-    let autostart = CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, autostart_on, None::<&str>)?;
+    let autostart_label = if cfg!(target_os = "macos") { "Open at login" } else { "Start with Windows" };
+    let autostart = CheckMenuItem::with_id(app, "autostart", autostart_label, true, autostart_on, None::<&str>)?;
     let refresh = MenuItem::with_id(app, "refresh", "Refresh now", true, None::<&str>)?;
     let login = MenuItem::with_id(app, "login", "Log out", true, None::<&str>)?;
     let update = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
@@ -730,10 +740,7 @@ fn create_pill_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .focused(false)
         .visible(false)
         .build()?;
-    #[cfg(windows)]
-    if let Ok(hwnd) = w.hwnd() {
-        claude_desktop::make_no_activate(hwnd.0 as isize);
-    }
+    claude_desktop::prepare_pill(&w);
     Ok(w)
 }
 
@@ -741,56 +748,49 @@ fn create_pill_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 /// the pill itself) is in front, following the window when it moves, and
 /// remembering where the user dragged it to (relative to the window's
 /// bottom-right corner).
-#[cfg(windows)]
 fn start_pill_follower(app: AppHandle) {
+    use claude_desktop::Front;
     std::thread::spawn(move || {
-        let own_pid = std::process::id();
-        let mut last_claude: Option<isize> = None;
-        let mut last_set: Option<(i32, i32)> = None;
+        let mut last_claude: Option<claude_desktop::Frame> = None;
+        let mut last_set: Option<(f64, f64)> = None;
         let mut offset_dirty_since: Option<std::time::Instant> = None;
         loop {
             std::thread::sleep(Duration::from_millis(150));
             let Some(pill) = app.get_webview_window(PILL_WINDOW) else { continue };
-            let Ok(pill_hwnd) = pill.hwnd() else { continue };
-            let pill_hwnd = pill_hwnd.0 as isize;
             let state = app.state::<AppState>();
             let enabled = state.settings.lock().unwrap().pill_enabled;
-            let visible = claude_desktop::is_visible(pill_hwnd);
+            let visible = claude_desktop::pill_visible(&pill);
 
-            let fg = claude_desktop::foreground();
-            let target = match &fg {
-                Some(f) if f.is_claude => Some(f.hwnd),
+            let target = match claude_desktop::front() {
+                Some(Front::Claude(frame)) => Some(frame),
                 // The pill (or another window of ours) was clicked: keep showing.
-                Some(f) if f.pid == own_pid && visible => last_claude,
+                Some(Front::Own) if visible => last_claude,
                 _ => None,
             };
-            let target = target.filter(|&h| enabled && !claude_desktop::is_minimized(h));
-            let Some(claude) = target else {
+            let Some(c) = target.filter(|_| enabled) else {
                 if visible {
-                    claude_desktop::hide(pill_hwnd);
+                    claude_desktop::hide_pill(&pill);
                 }
                 last_set = None;
                 continue;
             };
-            last_claude = Some(claude);
-            let (Some(c), Some(p)) = (claude_desktop::window_rect(claude), claude_desktop::raw_window_rect(pill_hwnd)) else {
-                continue;
-            };
+            last_claude = Some(c);
+            let Some(p) = claude_desktop::pill_frame(&pill) else { continue };
             let (pw, ph) = (p.right - p.left, p.bottom - p.top);
 
             // Moved by the user (dragged) since we last placed it? Then
             // that's the new spot - remember it relative to Claude's corner.
-            if visible && last_set.map_or(false, |(x, y)| (x - p.left).abs() > 2 || (y - p.top).abs() > 2) {
+            if visible && last_set.map_or(false, |(x, y)| (x - p.left).abs() > 2.0 || (y - p.top).abs() > 2.0) {
                 state.settings.lock().unwrap().pill_offset = (c.right - p.right, c.bottom - p.bottom);
                 offset_dirty_since = Some(std::time::Instant::now());
             }
             let (ox, oy) = state.settings.lock().unwrap().pill_offset;
             // Keep it inside Claude's window.
-            let ox = ox.clamp(0, (c.right - c.left - pw).max(0));
-            let oy = oy.clamp(0, (c.bottom - c.top - ph).max(0));
+            let ox = ox.clamp(0.0, (c.right - c.left - pw).max(0.0));
+            let oy = oy.clamp(0.0, (c.bottom - c.top - ph).max(0.0));
             let (x, y) = (c.right - ox - pw, c.bottom - oy - ph);
-            if !visible || (x, y) != (p.left, p.top) {
-                claude_desktop::show_at_no_activate(pill_hwnd, x, y);
+            if !visible || (x - p.left).abs() > 0.5 || (y - p.top).abs() > 0.5 {
+                claude_desktop::show_pill_at(&pill, x, y);
             }
             last_set = Some((x, y));
 
@@ -801,9 +801,6 @@ fn start_pill_follower(app: AppHandle) {
         }
     });
 }
-
-#[cfg(not(windows))]
-fn start_pill_follower(_app: AppHandle) {}
 
 // ---------------------------------------------------------------------------
 
@@ -855,7 +852,7 @@ pub fn run() {
                 menu: Mutex::new(None),
             });
 
-            // Start with Windows: on by default, set up once on first run.
+            // Start at login: on by default, set up once on first run.
             {
                 let state = app.state::<AppState>();
                 let mut settings = state.settings.lock().unwrap();
@@ -864,6 +861,9 @@ pub fn run() {
                     settings.autostart_configured = true;
                 }
             }
+
+            #[cfg(target_os = "macos")]
+            app.set_activation_policy(tauri::ActivationPolicy::Accessory);
 
             create_claude_window(&handle)?;
             create_pill_window(&handle)?;

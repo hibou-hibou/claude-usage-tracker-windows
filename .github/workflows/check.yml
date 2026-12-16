@@ -1,17 +1,22 @@
 name: Check
 
-# On every push: run the core tests and make sure the Windows app compiles.
+# On every push: run the core tests and make sure the app compiles on
+# Windows and macOS.
 on:
   push:
     branches: [main]
   pull_request:
 
 jobs:
-  windows:
-    runs-on: windows-latest
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: 22
       - uses: dtolnay/rust-toolchain@stable
