@@ -1,0 +1,59 @@
+name: Release Windows
+
+# Publishes a Windows release whenever the Windows version (`version` in
+# src-tauri/tauri.conf.json) changes on main, or when run by hand. Windows
+# releases are the repo's "latest" release; installed Windows copies update
+# from its latest.json (releases/latest/download/latest.json), which only
+# ever contains the Windows build.
+on:
+  push:
+    branches: [main]
+    paths: ['src-tauri/tauri.conf.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read version, skip if already released
+        id: version
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" > /dev/null 2>&1; then
+            echo "Windows v$version is already released - nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v5
+        if: steps.version.outputs.skip != 'true'
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.version.outputs.skip != 'true'
+      - uses: Swatinem/rust-cache@v2
+        if: steps.version.outputs.skip != 'true'
+      - run: cargo test -p usage-core
+        if: steps.version.outputs.skip != 'true'
+      - run: npm ci
+        if: steps.version.outputs.skip != 'true'
+      - uses: tauri-apps/tauri-action@v0
+        if: steps.version.outputs.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: v${{ steps.version.outputs.version }}
+          releaseName: Claude Usage Tracker for Windows v${{ steps.version.outputs.version }}
+          releaseBody: Download the `_x64-setup.exe` file below and run it. See the README for what to expect on first install.
+          releaseDraft: false
+          prerelease: false
+          includeUpdaterJson: true
+          args: --bundles nsis

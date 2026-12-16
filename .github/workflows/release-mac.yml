@@ -1,0 +1,70 @@
+name: Release Mac
+
+# Publishes a Mac release whenever the Mac version (`version` in
+# src-tauri/tauri.macos.conf.json) changes on main, or when run by hand.
+# Mac releases are tagged mac-vX.Y.Z and marked pre-release so they never
+# become the repo's "latest" release (that's the Windows update feed).
+# Installed Mac copies update from the latest.json on the fixed `mac-updates`
+# release, which this replaces each time.
+on:
+  push:
+    branches: [main]
+    paths: ['src-tauri/tauri.macos.conf.json']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: macos-latest
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Read version, skip if already released
+        id: version
+        run: |
+          version=$(node -p "require('./src-tauri/tauri.macos.conf.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "mac-v$version" > /dev/null 2>&1; then
+            echo "Mac v$version is already released - nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v5
+        if: steps.version.outputs.skip != 'true'
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.version.outputs.skip != 'true'
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+      - uses: Swatinem/rust-cache@v2
+        if: steps.version.outputs.skip != 'true'
+      - run: cargo test -p usage-core
+        if: steps.version.outputs.skip != 'true'
+      - run: npm ci
+        if: steps.version.outputs.skip != 'true'
+      - uses: tauri-apps/tauri-action@v0
+        if: steps.version.outputs.skip != 'true'
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: mac-v${{ steps.version.outputs.version }}
+          releaseName: Claude Usage Tracker for Mac v${{ steps.version.outputs.version }}
+          releaseBody: Download the `.dmg` file below (Apple silicon and Intel). See the README for the one-time "Open Anyway" step on first install.
+          releaseDraft: false
+          prerelease: true
+          includeUpdaterJson: true
+          args: --target universal-apple-darwin --bundles app,dmg
+      - name: Publish this version to the Mac update feed
+        if: steps.version.outputs.skip != 'true'
+        run: |
+          gh release download "mac-v${{ steps.version.outputs.version }}" --pattern latest.json --dir feed
+          if ! gh release view mac-updates > /dev/null 2>&1; then
+            gh release create mac-updates --prerelease --title "Mac update feed (not a download)" \
+              --notes "Installed Mac copies check this release's latest.json for updates. Downloads are on the mac-v… releases."
+          fi
+          gh release upload mac-updates feed/latest.json --clobber

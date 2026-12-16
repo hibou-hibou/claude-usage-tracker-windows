@@ -1,10 +1,10 @@
-# Claude Usage Tracker for Windows
+# Claude Usage Tracker for Windows and Mac
 
-A small Windows app that shows how much of your Claude usage you've used — the 5-hour limit, the
-weekly limit, and per-model limits like Fable — without opening Settings › Usage.
+A small app that shows how much of your Claude usage you've used — the 5-hour limit, the weekly
+limit, and per-model limits like Fable — without opening Settings › Usage.
 
-- **Tray icon** (next to the clock) showing your usage % in green / orange / red. Hover for the
-  details, click for the full view.
+- **Tray icon** (Windows: next to the clock) or **menu-bar item** (Mac: top right) showing your
+  usage % in green / orange / red. Hover for the details, click for the full view.
 - **Floating pill** on the Claude desktop app, only while Claude is the window in front. Click it
   for details, drag it anywhere on Claude's window (it remembers the spot).
 - **Usage log** with a row each time your usage changes.
@@ -16,7 +16,7 @@ This is an unofficial tool: it reads the same usage numbers claude.ai's own Sett
 
 ---
 
-## Install
+## Install on Windows
 
 1. Go to the **[latest release](https://github.com/hibou-hibou/claude-usage-tracker-windows/releases/latest)**
    and download the file ending in **`_x64-setup.exe`**.
@@ -27,7 +27,21 @@ This is an unofficial tool: it reads the same usage numbers claude.ai's own Sett
    **More info**, then **Run anyway**. You only see this once.
 4. The installer finishes by itself (no admin password needed) and starts the app.
 
-### First start: log in to Claude
+## Install on a Mac
+
+1. Go to the **[latest release](https://github.com/hibou-hibou/claude-usage-tracker-windows/releases/latest)**
+   and download the file ending in **`.dmg`** (one file for both Apple-silicon and Intel Macs).
+2. Open it and drag **Claude Usage Tracker** onto the **Applications** folder.
+3. Open it from Applications. The first time, macOS says it *"cannot verify"* the app is free of
+   malware (or that it "can't be opened") — that's because it isn't from a registered Apple
+   developer, not because anything is wrong. Click **Done** (not "Move to Trash"), then:
+   **System Settings › Privacy & Security**, scroll down to the line about Claude Usage Tracker,
+   click **Open Anyway** and confirm with your password. You only do this once; updates install
+   without it.
+4. A **dot with your usage %** appears in the menu bar at the top right. There's no Dock icon — it's
+   a menu-bar app.
+
+## First start: log in to Claude
 
 A window with claude.ai's normal login page opens. Log in exactly as you would on claude.ai — with
 your email (claude.ai emails you a code) or the way you usually do. When the login is done, the
@@ -38,49 +52,56 @@ window closes by itself and your usage appears.
 - If a **"Continue with Google"** login refuses to work in this window, use the email option on
   the same page instead.
 
-### Make the tray icon always visible
+## Make the tray icon always visible (Windows)
 
 Windows 11 hides new tray icons behind the little **`^`** arrow next to the clock. To keep the
 usage icon visible: click **`^`** and **drag the icon** down onto the taskbar. (Or: Settings ›
 Personalization › Taskbar › Other system tray icons › turn **Claude Usage Tracker** on.)
 
-### Everyday use
+## Everyday use
 
-- **Hover** the tray icon: a one-line summary. **Click** it: bars, reset times, Fable usage.
-- **Right-click** the tray icon for the menu: usage log, floating pill on/off, start with Windows,
-  refresh, log out, updates, quit.
-- The app starts with Windows (turn that off in the right-click menu if you prefer).
+- **Hover** the tray icon / menu-bar item: a one-line summary. **Click** it: bars, reset times,
+  Fable usage.
+- **Right-click** it (on a Mac also Control-click) for the menu: usage log, floating pill on/off,
+  start with Windows / open at login, refresh, log out, updates, quit.
+- The app starts automatically when you log in (turn that off in the same menu if you prefer).
+- More than one Claude account (e.g. personal and a team workspace)? Click an account's name in the
+  click-view, then **"Show this account on the tray icon and pill"** to choose which one the icon
+  and pill show.
 - It checks every minute while Claude is running, every 5 minutes otherwise.
 - A grey icon means the numbers are out of date or you're logged out — click it.
 
-### Updates
+## Updates
 
 The app checks for new versions by itself. When one is out, the click-view shows
 **"Version x is available — Install and restart"** (and the right-click menu has an
 **Install update** item). One click and it updates itself.
 
-### Uninstall
+## Uninstall
 
-Settings › Apps › Installed apps › **Claude Usage Tracker** › Uninstall.
+- Windows: Settings › Apps › Installed apps › **Claude Usage Tracker** › Uninstall.
+- Mac: **Quit** it from its menu, then drag it from Applications to the Bin.
 
-### Privacy
+## Privacy
 
 Everything stays on your computer. The app only talks to **claude.ai** (to read your usage) and to
 **GitHub** (to check for updates). There is no server of its own, no analytics, nothing sent
-anywhere else. Your usage log is stored in `%APPDATA%\io.github.hibou-hibou.claude-usage-tracker`.
+anywhere else. Your usage log is stored in `%APPDATA%\io.github.hibou-hibou.claude-usage-tracker`
+(Windows) or `~/Library/Application Support/io.github.hibou-hibou.claude-usage-tracker` (Mac).
 
 ---
 
 ## For developers
 
-Built with [Tauri 2](https://tauri.app) (Rust + the WebView2 browser engine built into Windows).
+Built with [Tauri 2](https://tauri.app) (Rust + the system browser engine: WebView2 on Windows,
+WebKit on macOS).
 
 | Path | What |
 |---|---|
 | `usage-core/` | Parses claude.ai's usage responses and keeps the usage log. No UI, unit-tested (`cargo test -p usage-core`), including against a real response (`tests/paid_account.json`). |
 | `src-tauri/src/lib.rs` | The app: tray, polling schedule, login window, popup/log/pill windows, updater. |
 | `src-tauri/src/poller.js` | Injected into the app's hidden claude.ai window; fetches the usage endpoints with that window's login and hands the raw responses to the app. |
-| `src-tauri/src/claude_desktop.rs` | Windows-only: is Claude Desktop (`claude.exe`) running / in front, and where its window is — for the pill. |
+| `src-tauri/src/claude_desktop.rs` | Is Claude Desktop running / in front, where its window is, and showing the pill over it without taking focus — Windows (`claude.exe`, Win32) and macOS ("Claude", window-server list + AppKit). |
 | `src-tauri/src/tray_icon.rs` | Draws the tray icon with the percentage. |
 | `ui/` | The popup, pill and usage-log pages (plain HTML/CSS/JS). |
 
@@ -91,21 +112,37 @@ window's own login cookies — exactly like the Chrome extension
 come from the `limits` list in the usage response (entries with a `scope.model`, e.g. Fable). The
 claude.ai page may only call one app command (`cut_fetch_result`, see `src-tauri/capabilities/`).
 
-**Build locally (on Windows):** install Rust and Node, then `npm ci` and `npx tauri build`
-(`npx tauri dev` for a debug run).
+**Build locally (on Windows or a Mac):** install Rust and Node, then `npm ci` and `npx tauri build`
+(`npx tauri dev` for a debug run). The Mac app is ad-hoc signed only (no Apple Developer ID), hence
+the one-time "Open Anyway" step on first install.
 
-**Release:** bump the version in `src-tauri/tauri.conf.json` (and, to keep them in sync,
-`src-tauri/Cargo.toml` and `package.json`), add a changelog entry below, and push to `main`. A
-version change in `tauri.conf.json` triggers the `Release` workflow, which builds the installer,
-creates the `vX.Y.Z` tag and GitHub Release, and uploads the signed `latest.json` that installed
-copies update from (it can also be run by hand from the Actions tab). It
-needs two repository secrets: `TAURI_SIGNING_PRIVATE_KEY` and
+**Releases — Windows and Mac have separate versions and update feeds**, so a change to one never
+shows an update to users of the other:
+
+| | Version lives in | Released by | Tag | Installed copies update from |
+|---|---|---|---|---|
+| Windows | `src-tauri/tauri.conf.json` (keep `src-tauri/Cargo.toml` and `package.json` equal to it) | `Release Windows` workflow | `vX.Y.Z` (the repo's "latest" release) | `releases/latest/download/latest.json` |
+| Mac | `src-tauri/tauri.macos.conf.json` | `Release Mac` workflow | `mac-vX.Y.Z` (marked pre-release) | `releases/download/mac-updates/latest.json` |
+
+To release: bump that platform's version, add a changelog entry below (prefixed **Windows** or
+**Mac**), and push to `main` — the version change triggers that platform's workflow (they can also
+be run by hand from the Actions tab). Both need two repository secrets: `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (the updater signing key; its public half is in
 `tauri.conf.json`). Losing that key means installed copies can't auto-update to newer builds.
 
 ## Changelog
 
-### 0.1.0
+### Mac 0.2.0
+- **First Mac version** (Apple silicon and Intel): your usage % in the menu bar next to a coloured
+  dot, the click-view, the usage log, and the floating pill over the Claude desktop app while it's
+  in front (also over full-screen Claude, without taking focus from it). A menu-bar app with no
+  Dock icon; opens at login and updates itself from its own Mac update feed.
+
+### Windows — not yet released
+- No change in behaviour: the code that finds Claude Desktop and places the pill was reorganised to
+  share the pill logic with the Mac version. Ships with the next Windows release.
+
+### Windows 0.1.0
 - First version: tray icon with usage %, click-view with 5-hour / weekly / per-model (Fable)
   bars and reset times, floating pill over Claude Desktop (only while it's in front; draggable),
   usage log, log in through claude.ai's own login page, start with Windows, automatic updates.
