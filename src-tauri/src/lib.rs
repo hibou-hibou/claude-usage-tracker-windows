@@ -63,11 +63,21 @@ struct Settings {
     autostart_configured: bool,
     #[serde(rename = "everLoggedIn")]
     ever_logged_in: bool,
+    /// Show whichever account is in use (its usage last went up) instead of
+    /// a fixed one. Default on the Mac; picking an account turns it off.
+    #[serde(rename = "primaryAuto")]
+    primary_auto: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Settings { pill_enabled: true, pill_offset: (20.0, 20.0), autostart_configured: false, ever_logged_in: false }
+        Settings {
+            pill_enabled: true,
+            pill_offset: (20.0, 20.0),
+            autostart_configured: false,
+            ever_logged_in: false,
+            primary_auto: cfg!(target_os = "macos"),
+        }
     }
 }
 
@@ -239,6 +249,9 @@ async fn poll_once(app: &AppHandle, force_log: bool) {
             }
         }
         store.trim_history(now);
+        if state.settings.lock().unwrap().primary_auto {
+            store.primary_org_id = store.most_recently_used_org();
+        }
         store.status.logged_out = false;
         if any_ok {
             store.status.last_success_at = Some(now);
@@ -329,6 +342,8 @@ fn state_json(app: &AppHandle) -> Value {
         "primaryOrgId": store.primary_org_id,
         "status": store.status,
         "pillEnabled": settings.pill_enabled,
+        "primaryAuto": settings.primary_auto,
+        "autostart": app.autolaunch().is_enabled().unwrap_or(false),
         "claudeRunning": state.claude_running.load(Ordering::SeqCst),
         "updateVersion": *state.update_version.lock().unwrap(),
         "version": app.package_info().version.to_string(),
@@ -366,9 +381,53 @@ fn set_primary(app: AppHandle, org_id: String) {
         let mut store = state.store.lock().unwrap();
         if store.orgs.iter().any(|o| o.uuid == org_id) {
             store.primary_org_id = Some(org_id);
+            state.settings.lock().unwrap().primary_auto = false;
         }
     }
     after_change(&app);
+}
+
+/// Go back to showing whichever account is in use.
+#[tauri::command]
+fn set_primary_auto(app: AppHandle) {
+    {
+        let state = app.state::<AppState>();
+        state.settings.lock().unwrap().primary_auto = true;
+        let mut store = state.store.lock().unwrap();
+        store.primary_org_id = store.most_recently_used_org();
+    }
+    after_change(&app);
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) {
+    let launcher = app.autolaunch();
+    let _ = if enabled { launcher.enable() } else { launcher.disable() };
+    if let Some(m) = app.state::<AppState>().menu.lock().unwrap().as_ref() {
+        let _ = m.autostart.set_checked(launcher.is_enabled().unwrap_or(enabled));
+    }
+    after_change(&app);
+}
+
+/// Looks for an update and says what it found (installing is install_update).
+#[tauri::command]
+async fn check_updates(app: AppHandle) -> String {
+    check_for_update(&app, false).await;
+    let found = app.state::<AppState>().update_version.lock().unwrap().clone();
+    match found {
+        Some(v) => format!("Version {v} is available"),
+        None => "You have the latest version".into(),
+    }
+}
+
+#[tauri::command]
+fn sign_out(app: AppHandle) {
+    log_out(&app);
+}
+
+#[tauri::command]
+fn quit_app(app: AppHandle) {
+    app.exit(0);
 }
 
 #[tauri::command]
@@ -389,7 +448,7 @@ fn open_login(app: AppHandle) {
 #[tauri::command]
 fn pill_resize(app: AppHandle, width: f64, height: f64) {
     if let Some(w) = app.get_webview_window(PILL_WINDOW) {
-        let _ = w.set_size(tauri::LogicalSize::new(width.clamp(40.0, 400.0), height.clamp(20.0, 600.0)));
+        claude_desktop::resize_pill(&w, width.clamp(40.0, 400.0), height.clamp(20.0, 600.0));
     }
 }
 
@@ -450,14 +509,6 @@ fn refresh_tray(app: &AppHandle) {
         (max.map(|p| p.round() as u32), color, tooltip, store.status.logged_out)
     };
     if let Some(tray) = app.tray_by_id("main") {
-        // macOS: a coloured dot plus the % as menu-bar text, like native
-        // menu-bar apps. Windows: the % drawn on the tray icon itself.
-        #[cfg(target_os = "macos")]
-        {
-            let _ = tray.set_icon(Some(tray_icon::dot_image(color)));
-            let _ = tray.set_title(Some(pct.map_or("–".to_string(), |p| format!("{p}%"))));
-        }
-        #[cfg(not(target_os = "macos"))]
         let _ = tray.set_icon(Some(tray_icon::image(pct, color)));
         // Windows tray tooltips are cut off at 127 characters.
         let _ = tray.set_tooltip(Some(tooltip.chars().take(127).collect::<String>()));
@@ -470,6 +521,7 @@ fn refresh_tray(app: &AppHandle) {
     };
 }
 
+#[cfg_attr(target_os = "macos", allow(dead_code))]
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "Show usage", true, None::<&str>)?;
     let log = MenuItem::with_id(app, "log", "Usage log…", true, None::<&str>)?;
@@ -728,7 +780,10 @@ fn show_log(app: &AppHandle) {
 }
 
 fn create_pill_window(app: &AppHandle) -> tauri::Result<WebviewWindow> {
-    let w = WebviewWindowBuilder::new(app, PILL_WINDOW, WebviewUrl::App("pill.html".into()))
+    // The Mac pill matches the Chrome extension's on-page pill and also holds
+    // the app's commands (there's no menu-bar item on the Mac).
+    let page = if cfg!(target_os = "macos") { "pill-mac.html" } else { "pill.html" };
+    let w = WebviewWindowBuilder::new(app, PILL_WINDOW, WebviewUrl::App(page.into()))
         .title("Claude usage pill")
         .inner_size(150.0, 30.0)
         .decorations(false)
@@ -827,7 +882,12 @@ pub fn run() {
             open_log,
             open_login,
             pill_resize,
-            install_update
+            install_update,
+            set_primary_auto,
+            set_autostart,
+            check_updates,
+            sign_out,
+            quit_app
         ])
         .setup(|app| {
             let handle = app.handle().clone();
@@ -867,6 +927,9 @@ pub fn run() {
 
             create_claude_window(&handle)?;
             create_pill_window(&handle)?;
+            // Windows: tray icon + menu. Mac: no menu-bar item - the pill's
+            // panel has everything the menu had.
+            #[cfg(not(target_os = "macos"))]
             build_tray(&handle)?;
             start_scheduler(handle.clone());
             start_pill_follower(handle.clone());

@@ -183,6 +183,10 @@ mod imp {
         }
     }
 
+    pub fn resize_pill(w: &WebviewWindow, width: f64, height: f64) {
+        let _ = w.set_size(tauri::LogicalSize::new(width, height));
+    }
+
     pub fn hide_pill(w: &WebviewWindow) {
         if let Some(hwnd) = hwnd_of(w) {
             unsafe {
@@ -309,6 +313,51 @@ mod imp {
         }
     }
 
+    // NSRect, declared here so it can be passed to AppKit directly.
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Point {
+        x: f64,
+        y: f64,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Size {
+        width: f64,
+        height: f64,
+    }
+    #[repr(C)]
+    #[derive(Clone, Copy)]
+    struct Rect {
+        origin: Point,
+        size: Size,
+    }
+    unsafe impl objc2::Encode for Point {
+        const ENCODING: objc2::Encoding = objc2::Encoding::Struct("CGPoint", &[f64::ENCODING, f64::ENCODING]);
+    }
+    unsafe impl objc2::Encode for Size {
+        const ENCODING: objc2::Encoding = objc2::Encoding::Struct("CGSize", &[f64::ENCODING, f64::ENCODING]);
+    }
+    unsafe impl objc2::Encode for Rect {
+        const ENCODING: objc2::Encoding = objc2::Encoding::Struct("CGRect", &[Point::ENCODING, Size::ENCODING]);
+    }
+    use objc2::Encode;
+
+    /// Resize and move in one step, keeping the bottom-right corner where it
+    /// is - so the panel grows upward from the pill instead of the window
+    /// first growing down and then jumping up. (AppKit's frame origin is the
+    /// bottom-left corner, so keeping the bottom edge means keeping origin.y.)
+    pub fn resize_pill(w: &WebviewWindow, width: f64, height: f64) {
+        with_ns_window(w, move |win| unsafe {
+            let frame: Rect = objc2::msg_send![win, frame];
+            let new = Rect {
+                origin: Point { x: frame.origin.x + frame.size.width - width, y: frame.origin.y },
+                size: Size { width, height },
+            };
+            let _: () = objc2::msg_send![win, setFrame: new, display: true];
+        });
+    }
+
     pub fn hide_pill(w: &WebviewWindow) {
         let _ = w.hide();
     }
@@ -334,6 +383,9 @@ mod imp {
         false
     }
     pub fn show_pill_at(_: &WebviewWindow, _: f64, _: f64) {}
+    pub fn resize_pill(w: &WebviewWindow, width: f64, height: f64) {
+        let _ = w.set_size(tauri::LogicalSize::new(width, height));
+    }
     pub fn hide_pill(_: &WebviewWindow) {}
 }
 

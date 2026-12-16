@@ -3,8 +3,9 @@
 A small app that shows how much of your Claude usage you've used — the 5-hour limit, the weekly
 limit, and per-model limits like Fable — without opening Settings › Usage.
 
-- **Tray icon** (Windows: next to the clock) or **menu-bar item** (Mac: top right) showing your
-  usage % in green / orange / red. Hover for the details, click for the full view.
+- **Tray icon** (Windows, next to the clock) showing your usage % in green / orange / red. Hover
+  for the details, click for the full view. (The Mac version has no menu-bar item: everything is
+  in the floating pill.)
 - **Floating pill** on the Claude desktop app, only while Claude is the window in front. Click it
   for details, drag it anywhere on Claude's window (it remembers the spot).
 - **Usage log** with a row each time your usage changes.
@@ -38,8 +39,10 @@ This is an unofficial tool: it reads the same usage numbers claude.ai's own Sett
    **System Settings › Privacy & Security**, scroll down to the line about Claude Usage Tracker,
    click **Open Anyway** and confirm with your password. You only do this once; updates install
    without it.
-4. A **dot with your usage %** appears in the menu bar at the top right. There's no Dock icon — it's
-   a menu-bar app.
+4. There's no Dock icon or menu-bar item: the app lives in the **pill** that appears on the Claude
+   desktop app while it's in front. Click the pill for the details and everything else (usage log,
+   refresh, open at login, updates, log out, quit). Opening the app again from Applications while
+   it's running shows a usage window.
 
 ## First start: log in to Claude
 
@@ -65,9 +68,10 @@ Personalization › Taskbar › Other system tray icons › turn **Claude Usage 
 - **Right-click** it (on a Mac also Control-click) for the menu: usage log, floating pill on/off,
   start with Windows / open at login, refresh, log out, updates, quit.
 - The app starts automatically when you log in (turn that off in the same menu if you prefer).
-- More than one Claude account (e.g. personal and a team workspace)? Click an account's name in the
-  click-view, then **"Show this account on the tray icon and pill"** to choose which one the icon
-  and pill show.
+- More than one Claude account (e.g. personal and a team workspace)? On the Mac the pill shows the
+  account you're using (the one whose usage last went up); pick an account in its panel and
+  **"always show …"** to fix it instead. On Windows: click an account's name in the click-view,
+  then **"Show this account on the tray icon and pill"**.
 - It checks every minute while Claude is running, every 5 minutes otherwise.
 - A grey icon means the numbers are out of date or you're logged out — click it.
 
@@ -138,9 +142,24 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
   in front (also over full-screen Claude, without taking focus from it). A menu-bar app with no
   Dock icon; opens at login and updates itself from its own Mac update feed.
 
+### Mac 0.2.1
+- **No menu-bar item any more:** everything it had (usage log, refresh, open at login, check for /
+  install updates, log in / out, quit) is now in the pill's panel.
+- **The pill looks exactly like the Chrome extension's** on-page pill (same layout, font, sizes and
+  colours), with the account's initial when you have more than one.
+- **It shows the account you're using**, instead of always the first one (which made it show
+  "Usage —" when that account had no numbers): the account whose usage last went up, else one that
+  has numbers. Pick an account in the panel and "always show …" to fix it.
+- **Opening the panel no longer jumps:** it grows upward from the pill in one step instead of first
+  opening downward.
+- The panel now always says what's wrong when there are no numbers (not logged in, or the reason
+  usage can't be read), with a Log in link.
+
 ### Windows — not yet released
 - No change in behaviour: the code that finds Claude Desktop and places the pill was reorganised to
-  share the pill logic with the Mac version. Ships with the next Windows release.
+  share the pill logic with the Mac version, and the shared code gained what Mac 0.2.1 needs
+  (account follow-mode, pill commands) - all off or unused on Windows. Ships with the next Windows
+  release.
 
 ### Windows 0.1.0
 - First version: tray icon with usage %, click-view with 5-hour / weekly / per-model (Fable)

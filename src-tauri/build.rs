@@ -16,6 +16,11 @@ fn main() {
             "open_login",
             "pill_resize",
             "install_update",
+            "set_primary_auto",
+            "set_autostart",
+            "check_updates",
+            "sign_out",
+            "quit_app",
         ]),
     ))
     .expect("failed to run tauri-build");

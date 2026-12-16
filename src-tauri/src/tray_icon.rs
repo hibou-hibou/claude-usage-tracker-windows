@@ -94,20 +94,3 @@ pub fn image(pct: Option<u32>, color: (u8, u8, u8)) -> tauri::image::Image<'stat
     tauri::image::Image::new_owned(render(pct, color), SIZE as u32, SIZE as u32)
 }
 
-/// macOS menu bar: just a coloured dot (the % is shown as text beside it).
-#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-pub fn dot_image(color: (u8, u8, u8)) -> tauri::image::Image<'static> {
-    let mut px = vec![0u8; SIZE * SIZE * 4];
-    let (c, r) = (SIZE as f64 / 2.0, 7.0f64);
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let d = ((x as f64 + 0.5 - c).powi(2) + (y as f64 + 0.5 - c).powi(2)).sqrt();
-            let alpha = (r + 0.5 - d).clamp(0.0, 1.0);
-            if alpha > 0.0 {
-                let i = (y * SIZE + x) * 4;
-                px[i..i + 4].copy_from_slice(&[color.0, color.1, color.2, (alpha * 255.0) as u8]);
-            }
-        }
-    }
-    tauri::image::Image::new_owned(px, SIZE as u32, SIZE as u32)
-}

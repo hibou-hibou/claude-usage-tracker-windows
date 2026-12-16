@@ -305,6 +305,34 @@ impl Store {
         }
     }
 
+    /// The account most likely in use right now: the one whose usage last
+    /// went *up* (a usage-log row higher than that account's previous row),
+    /// else the first account that has any numbers at all, else the first.
+    pub fn most_recently_used_org(&self) -> Option<String> {
+        let known = |id: &str| self.orgs.iter().any(|o| o.uuid == id);
+        let mut prev: BTreeMap<&str, &Sample> = BTreeMap::new();
+        let mut best: Option<(i64, &str)> = None;
+        for s in &self.history {
+            if let Some(p) = prev.get(s.org_id.as_str()) {
+                let up = |a: Option<f64>, b: Option<f64>| matches!((a, b), (Some(a), Some(b)) if a > b);
+                let rose = up(s.five_hour_pct, p.five_hour_pct)
+                    || up(s.seven_day_pct, p.seven_day_pct)
+                    || s.model_pcts.iter().any(|(k, v)| up(Some(*v), p.model_pcts.get(k).copied()));
+                if rose && known(&s.org_id) && best.map_or(true, |(ts, _)| s.ts >= ts) {
+                    best = Some((s.ts, s.org_id.as_str()));
+                }
+            }
+            prev.insert(s.org_id.as_str(), s);
+        }
+        if let Some((_, id)) = best {
+            return Some(id.to_string());
+        }
+        let has_numbers = |o: &&Org| {
+            self.usage.get(&o.uuid).map_or(false, |e| e.five_hour.is_some() || e.seven_day.is_some() || !e.models.is_empty())
+        };
+        self.orgs.iter().find(has_numbers).or(self.orgs.first()).map(|o| o.uuid.clone())
+    }
+
     pub fn primary_entry(&self) -> Option<&Entry> {
         self.primary_org_id.as_ref().and_then(|p| self.usage.get(p))
     }
@@ -446,6 +474,28 @@ mod tests {
 
         store.set_orgs(vec![]);
         assert!(store.usage.is_empty() && store.primary_org_id.is_none());
+    }
+
+    #[test]
+    fn most_recently_used_account() {
+        let personal = Org { uuid: "p".into(), name: "Personal".into() };
+        let team = Org { uuid: "t".into(), name: "Kallisti".into() };
+        let empty = Usage { five_hour: None, seven_day: None, models: BTreeMap::new() };
+        let at = |pct: f64| Usage { five_hour: Some(Block { pct, reset_at: None }), seven_day: None, models: BTreeMap::new() };
+        let mut store = Store::default();
+        store.set_orgs(vec![personal.clone(), team.clone()]);
+        // Personal has no numbers at all, Kallisti does: pick Kallisti.
+        store.record_usage(&personal, empty.clone(), 1, false);
+        store.record_usage(&team, at(10.0), 2, false);
+        assert_eq!(store.most_recently_used_org().as_deref(), Some("t"));
+        // Personal's usage goes up later: now Personal.
+        store.record_usage(&personal, at(5.0), 3, false);
+        store.record_usage(&personal, at(7.0), 4, false);
+        assert_eq!(store.most_recently_used_org().as_deref(), Some("p"));
+        // Kallisti goes up after that: back to Kallisti. A drop (reset) doesn't count.
+        store.record_usage(&team, at(12.0), 5, false);
+        store.record_usage(&personal, at(0.0), 6, false);
+        assert_eq!(store.most_recently_used_org().as_deref(), Some("t"));
     }
 
     #[test]

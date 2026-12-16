@@ -20,6 +20,11 @@
     "allow-open-log",
     "allow-open-login",
     "allow-pill-resize",
-    "allow-install-update"
+    "allow-install-update",
+    "allow-set-primary-auto",
+    "allow-set-autostart",
+    "allow-check-updates",
+    "allow-sign-out",
+    "allow-quit-app"
   ]
 }
