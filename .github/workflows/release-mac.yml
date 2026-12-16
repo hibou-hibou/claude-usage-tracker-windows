@@ -22,7 +22,9 @@ concurrency:
 
 jobs:
   release:
-    runs-on: macos-15
+    # Intel Mac runner: it still builds the universal (Apple silicon + Intel)
+    # app, and its pool was available when the arm64 one was at capacity.
+    runs-on: macos-15-intel
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
