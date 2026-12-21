@@ -136,6 +136,10 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
 
 ## Changelog
 
+### Mac — not yet released
+- In the panel's More section, the version number next to "Check for updates" is plain text
+  instead of part of the link.
+
 ### Mac 0.2.7
 - **Compact panel:** the bottom is two lines - "Updated 10s ago · Refresh" and "Usage log ·
   More" - with Open at login, Check for updates (and the version), your login, Log out and Quit
