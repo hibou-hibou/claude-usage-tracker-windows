@@ -136,6 +136,11 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
 
 ## Changelog
 
+### Mac 0.2.5
+- **"Open at login" keeps working after you move or rename the app's folder.** The login item
+  remembered the app's old location, so after a move it silently failed at the next login. The app
+  now re-registers it from its current location every time it starts.
+
 ### Mac 0.2.4
 - **Usage updates more often and on time:** every 30 seconds while Claude is the app in front
   (every minute while it's running in the background, every 5 minutes otherwise), and right away

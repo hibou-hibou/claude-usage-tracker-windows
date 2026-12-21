@@ -957,6 +957,13 @@ pub fn run() {
                 if !settings.autostart_configured {
                     let _ = handle.autolaunch().enable();
                     settings.autostart_configured = true;
+                } else if cfg!(target_os = "macos") && handle.autolaunch().is_enabled().unwrap_or(false) {
+                    // The login item stores the app's location. Re-register
+                    // it from wherever the app is now, so moving or renaming
+                    // its folder doesn't leave a login item that can't start.
+                    let launcher = handle.autolaunch();
+                    let _ = launcher.disable();
+                    let _ = launcher.enable();
                 }
             }
 
