@@ -234,8 +234,8 @@ function render() {
 
   // ---- More: login, updates, account, quit
   set('autostart', `Open at login: ${state.autostart ? 'on' : 'off'}`, () => invoke('set_autostart', { enabled: !state.autostart }));
-  $('.version').textContent = `(v${state.version})`;
-  set('update', 'Check for updates', async () => {
+  $('.version').textContent = `v${state.version}`;
+  set('update', 'check for updates', async () => {
     note = 'Checking for updates…';
     render();
     note = await invoke('check_updates');
