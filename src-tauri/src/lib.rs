@@ -111,6 +111,11 @@ struct AppState {
     claude_front: AtomicBool,
     popup_hidden_at: AtomicI64,
     update_version: Mutex<Option<String>>,
+    /// Email of the claude.ai login this app uses (shown before "Log out").
+    account_email: Mutex<Option<String>>,
+    /// Time Claude has been in front since any account's usage last moved -
+    /// a long stretch hints Claude Desktop uses a different login.
+    front_ms_without_change: AtomicI64,
     menu: Mutex<Option<MenuHandles>>,
 }
 
@@ -195,8 +200,13 @@ async fn poll_once(app: &AppHandle, force_log: bool) {
     let _guard = state.poll_lock.lock().await;
     state.last_attempt.store(now_ms(), Ordering::SeqCst);
 
+    let mut orgs_body = None;
     let orgs = match claude_get(app, "/api/organizations").await {
-        Ok((status, body)) => classify_orgs_response(status, &body),
+        Ok((status, body)) => {
+            let result = classify_orgs_response(status, &body);
+            orgs_body = Some(body);
+            result
+        }
         Err(err) => OrgsResult::Failed(err),
     };
     let orgs = match orgs {
@@ -218,6 +228,19 @@ async fn poll_once(app: &AppHandle, force_log: bool) {
             return;
         }
     };
+
+    // Which login this is (asked once per login; the account endpoint, else
+    // the personal workspace's name, which claude.ai bases on the email).
+    if state.account_email.lock().unwrap().is_none() {
+        let from_account = match claude_get(app, "/api/account").await {
+            Ok((200, body)) => serde_json::from_str::<Value>(&body).ok().and_then(|v| usage_core::email_from_account(&v)),
+            _ => None,
+        };
+        let email = from_account.or_else(|| {
+            orgs_body.as_deref().and_then(|b| serde_json::from_str::<Value>(b).ok()).and_then(|v| usage_core::email_from_orgs(&v))
+        });
+        *state.account_email.lock().unwrap() = email;
+    }
 
     let mut results = Vec::new();
     for org in &orgs {
@@ -242,7 +265,9 @@ async fn poll_once(app: &AppHandle, force_log: bool) {
             match result {
                 Ok(usage) => {
                     any_ok = true;
-                    store.record_usage(&org, usage, now, force_log);
+                    if store.record_usage(&org, usage, now, force_log) {
+                        state.front_ms_without_change.store(0, Ordering::SeqCst);
+                    }
                 }
                 Err(err) => {
                     store.record_error(&org, &err, now);
@@ -353,6 +378,8 @@ fn state_json(app: &AppHandle) -> Value {
         "status": store.status,
         "pillEnabled": settings.pill_enabled,
         "primaryAuto": settings.primary_auto,
+        "accountEmail": *state.account_email.lock().unwrap(),
+        "frontMinutesWithoutChange": state.front_ms_without_change.load(Ordering::SeqCst) / 60_000,
         "autostart": app.autolaunch().is_enabled().unwrap_or(false),
         "claudeRunning": state.claude_running.load(Ordering::SeqCst),
         "updateVersion": *state.update_version.lock().unwrap(),
@@ -700,6 +727,8 @@ fn log_out(app: &AppHandle) {
         store.usage.clear();
         store.primary_org_id = None;
         store.status = usage_core::Status { logged_out: true, last_error: Some("Logged out".into()), ..Default::default() };
+        *state.account_email.lock().unwrap() = None;
+        state.front_ms_without_change.store(0, Ordering::SeqCst);
     }
     if let Some(w) = app.get_webview_window(POPUP_WINDOW) {
         let _ = w.hide();
@@ -832,6 +861,7 @@ fn start_pill_follower(app: AppHandle) {
         let mut last_set: Option<(f64, f64)> = None;
         let mut offset_dirty_since: Option<std::time::Instant> = None;
         let mut was_own_front = false;
+        let mut last_tick = std::time::Instant::now();
         loop {
             std::thread::sleep(Duration::from_millis(150));
             let Some(pill) = app.get_webview_window(PILL_WINDOW) else { continue };
@@ -852,6 +882,12 @@ fn start_pill_follower(app: AppHandle) {
             app.state::<AppState>()
                 .claude_front
                 .store(matches!(front, Some(Front::Claude(_)) | Some(Front::Own)), Ordering::SeqCst);
+            // Time spent in Claude since usage last moved (see AppState).
+            let tick_ms = last_tick.elapsed().as_millis().min(1000) as i64;
+            last_tick = std::time::Instant::now();
+            if matches!(front, Some(Front::Claude(_))) {
+                app.state::<AppState>().front_ms_without_change.fetch_add(tick_ms, Ordering::SeqCst);
+            }
             let target = match front {
                 Some(Front::Claude(frame)) => Some(frame),
                 // The pill (or another window of ours) was clicked: keep showing.
@@ -947,6 +983,8 @@ pub fn run() {
                 claude_front: AtomicBool::new(false),
                 popup_hidden_at: AtomicI64::new(0),
                 update_version: Mutex::new(None),
+                account_email: Mutex::new(None),
+                front_ms_without_change: AtomicI64::new(0),
                 menu: Mutex::new(None),
             });
 

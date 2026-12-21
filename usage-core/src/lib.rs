@@ -147,6 +147,32 @@ pub fn parse_orgs(data: &Value) -> Vec<Org> {
         .collect()
 }
 
+/// The login's email from an `/api/account` response (field names read
+/// defensively).
+pub fn email_from_account(data: &Value) -> Option<String> {
+    let candidates = [
+        data.get("email_address"),
+        data.get("email"),
+        data.get("account").and_then(|a| a.get("email_address")),
+        data.get("account").and_then(|a| a.get("email")),
+    ];
+    candidates
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .find(|e| e.contains('@'))
+        .map(str::to_string)
+}
+
+/// Fallback: claude.ai names the personal workspace "<email>'s Organization".
+pub fn email_from_orgs(data: &Value) -> Option<String> {
+    data.as_array()?.iter().find_map(|o| {
+        let name = o.get("name")?.as_str()?;
+        let email = name.strip_suffix("'s Organization")?;
+        (email.contains('@') && !email.contains(' ')).then(|| email.to_string())
+    })
+}
+
 /// Legacy top-level per-model fields (`seven_day_opus`, ...) are only read for
 /// real model names - the response also has many internal codename fields
 /// (`seven_day_omelette`, ...) that must not show up as models.
@@ -496,6 +522,19 @@ mod tests {
         store.record_usage(&team, at(12.0), 5, false);
         store.record_usage(&personal, at(0.0), 6, false);
         assert_eq!(store.most_recently_used_org().as_deref(), Some("t"));
+    }
+
+    #[test]
+    fn login_email() {
+        assert_eq!(email_from_account(&serde_json::json!({"email_address": "a@b.com"})).as_deref(), Some("a@b.com"));
+        assert_eq!(email_from_account(&serde_json::json!({"account": {"email": "c@d.org"}})).as_deref(), Some("c@d.org"));
+        assert_eq!(email_from_account(&serde_json::json!({"email_address": null, "name": "x"})), None);
+        let orgs = serde_json::json!([
+            {"name": "Kallisti"},
+            {"name": "someone@example.com's Organization"}
+        ]);
+        assert_eq!(email_from_orgs(&orgs).as_deref(), Some("someone@example.com"));
+        assert_eq!(email_from_orgs(&serde_json::json!([{"name": "Team's Organization"}])), None);
     }
 
     #[test]

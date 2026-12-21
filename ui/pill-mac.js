@@ -4,6 +4,7 @@
 // (the app remembers where, relative to Claude's window).
 const PILL_COLORS = ['#3fb950', '#f5a623', '#e5484d']; // as in the extension
 const GREY = '#706e6b';
+const MISMATCH_MINUTES = 30; // of Claude in front with no usage change
 const $ = (sel) => document.querySelector(sel);
 const rootEl = $('#root');
 const panel = $('.panel');
@@ -184,6 +185,15 @@ function render() {
   } else if (neverRead) {
     statusEl.classList.add('problem');
     statusEl.textContent = status.lastError ? `Can't read usage yet: ${status.lastError}` : 'Checking claude.ai…';
+  } else if (!note && state.frontMinutesWithoutChange >= MISMATCH_MINUTES && orgs.length) {
+    // Claude has been in use for a while but no account here has moved:
+    // maybe Claude Desktop is logged into a different claude.ai login.
+    statusEl.classList.add('stale');
+    const who = state.accountEmail ? ` than ${state.accountEmail}` : '';
+    statusEl.append(
+      `Usage hasn't changed in ${state.frontMinutesWithoutChange} min of using Claude. Is Claude Desktop logged into a different account${who}? `,
+      link('Log out to switch', () => invoke('sign_out'))
+    );
   } else if (stale) {
     statusEl.classList.add('stale');
     statusEl.textContent = `${stale.charAt(0).toUpperCase()}${stale.slice(1)}${status.lastError ? ` (${status.lastError})` : ''}`;
@@ -227,6 +237,7 @@ function render() {
       }, 8000);
     });
   }
+  $('.login-as').textContent = !status.loggedOut && state.accountEmail ? `Logged in as ${state.accountEmail} · ` : '';
   set('login', status.loggedOut ? 'Log in' : 'Log out', () => invoke(status.loggedOut ? 'open_login' : 'sign_out'));
   set('quit', 'Quit', () => invoke('quit_app'));
   $('.version').textContent = `v${state.version}`;

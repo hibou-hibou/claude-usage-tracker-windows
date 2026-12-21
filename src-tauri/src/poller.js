@@ -15,7 +15,7 @@
 
   window.__cutFetch = async function (id, path) {
     // Only claude.ai's own account/usage endpoints.
-    if (typeof path !== 'string' || !/^\/api\/organizations(\/[0-9a-f-]+\/usage)?$/.test(path)) {
+    if (typeof path !== 'string' || !/^\/api\/(organizations(\/[0-9a-f-]+\/usage)?|account)$/.test(path)) {
       report(id, 0, 'refused path');
       return;
     }

@@ -136,6 +136,14 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
 
 ## Changelog
 
+### Mac 0.2.6
+- The pill's panel shows **which claude.ai login the app uses** ("Logged in as …"), right before
+  Log out.
+- If Claude has been in front for 30 minutes and none of the app's accounts' usage has moved, the
+  panel asks whether **Claude Desktop is logged into a different account**, with a link to log out
+  and switch. (The app can't see Claude Desktop's login itself; usage is reported in whole
+  percents, hence the generous 30 minutes.)
+
 ### Mac 0.2.5
 - **"Open at login" keeps working after you move or rename the app's folder.** The login item
   remembered the app's old location, so after a move it silently failed at the next login. The app
@@ -181,8 +189,9 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
 - No change in behaviour: the code that finds Claude Desktop and places the pill was reorganised to
   share the pill logic with the Mac version, and the shared code gained what Mac 0.2.1 needs
   (account follow-mode, pill commands, closing the pill's panel when another app comes to the
-  front, faster checks while Claude is in front, App Nap) - all off, unused or never triggered on
-  Windows. Ships with the next Windows release.
+  front, faster checks while Claude is in front, App Nap, reading the login's email and timing Claude
+  use without usage changes) - off, unused or not shown on Windows yet (the email is fetched but
+  only the Mac panel displays it). Ships with the next Windows release.
 
 ### Windows 0.1.0
 - First version: tray icon with usage %, click-view with 5-hour / weekly / per-model (Fable)
