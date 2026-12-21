@@ -63,5 +63,6 @@ body {
 .footnote a, .account-note a { color: #cc785c; text-decoration: none; cursor: pointer; }
 .footnote a:hover, .account-note a:hover { text-decoration: underline; }
 .status { margin-bottom: 2px; }
+.status:empty { display: none; }
 .login-as { word-break: break-all; }
 .stale, .problem { color: #f5a623; }

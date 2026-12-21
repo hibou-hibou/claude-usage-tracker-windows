@@ -16,6 +16,7 @@ const pillText = $('.pill-text');
 let state = null;
 let viewOrgId = null;
 let note = ''; // short-lived message (e.g. update check result)
+let showMore = false; // the panel's "More" section is open
 
 const pillColor = (pct) => (pct >= 90 ? PILL_COLORS[2] : pct >= 60 ? PILL_COLORS[1] : PILL_COLORS[0]);
 
@@ -138,18 +139,18 @@ function render() {
       tabs.append(tab);
     });
   }
+  // Only when there's something to do: pin the account you're looking at,
+  // or go back to following the account in use.
   const accountNote = $('.account-note');
   accountNote.replaceChildren();
   if (orgs.length > 1) {
-    const primaryName = (orgs.find((o) => o.uuid === primary) || {}).name || '';
-    if (state.primaryAuto) {
-      accountNote.append(`Pill shows the account you're using (now ${primaryName})`);
-    } else {
-      accountNote.append(`Pill always shows ${primaryName} · `, link('follow the account I use', () => invoke('set_primary_auto')));
+    const nameOf = (id) => (orgs.find((o) => o.uuid === id) || {}).name || '';
+    if (!state.primaryAuto) {
+      accountNote.append(`Pill always shows ${nameOf(primary)} · `, link('follow the account I use', () => invoke('set_primary_auto')));
     }
     if (viewOrgId !== primary) {
-      const viewName = (orgs.find((o) => o.uuid === viewOrgId) || {}).name || '';
-      accountNote.append(' · ', link(`always show ${viewName}`, () => invoke('set_primary', { orgId: viewOrgId })));
+      if (accountNote.childNodes.length) accountNote.append(' · ');
+      accountNote.append(link(`always show ${nameOf(viewOrgId)}`, () => invoke('set_primary', { orgId: viewOrgId })));
     }
   }
 
@@ -167,17 +168,19 @@ function render() {
     bars.replaceChildren(...usageRows(viewEntry).map(({ label, block }) => barRow(label, block)));
   }
 
-  // ---- Panel: status + commands
+  // ---- Panel: problems and notes (only when there's something to say)
   const statusEl = $('.status');
   statusEl.className = 'status';
   statusEl.replaceChildren();
-  if (status.loggedOut) {
+  if (note) {
+    statusEl.textContent = note;
+  } else if (status.loggedOut) {
     statusEl.classList.add('problem');
     statusEl.append('Not logged in to claude.ai. ', link('Log in', () => invoke('open_login')));
   } else if (neverRead) {
     statusEl.classList.add('problem');
     statusEl.textContent = status.lastError ? `Can't read usage yet: ${status.lastError}` : 'Checking claude.ai…';
-  } else if (!note && state.frontMinutesWithoutChange >= MISMATCH_MINUTES && orgs.length) {
+  } else if (state.frontMinutesWithoutChange >= MISMATCH_MINUTES && orgs.length) {
     // Claude has been in use for a while but no account here has moved:
     // maybe Claude Desktop is logged into a different claude.ai login.
     statusEl.classList.add('stale');
@@ -186,12 +189,9 @@ function render() {
       `Usage hasn't changed in ${state.frontMinutesWithoutChange} min of using Claude. Is Claude Desktop logged into a different account${who}? `,
       link('Log out to switch', () => invoke('sign_out'))
     );
-  } else if (stale) {
+  } else if (stale && status.lastError) {
     statusEl.classList.add('stale');
-    statusEl.textContent = `${stale.charAt(0).toUpperCase()}${stale.slice(1)}${status.lastError ? ` (${status.lastError})` : ''}`;
-  } else {
-    const rate = state.claudeRunning ? 'every 30s while Claude is in front' : 'every 5 minutes';
-    statusEl.textContent = note || `Updated ${agoLabel(status.lastSuccessAt)} · ${rate}`;
+    statusEl.textContent = status.lastError;
   }
 
   const set = (act, text, fn) => {
@@ -199,17 +199,14 @@ function render() {
     a.textContent = text;
     a.onclick = fn;
   };
-  set('log', 'Usage log', () => invoke('open_log'));
-  set('refresh', 'Refresh', async () => {
-    note = 'Refreshing…';
-    render();
-    state = await invoke('refresh_now');
-    note = '';
-    render();
-  });
-  set('autostart', `Open at login: ${state.autostart ? 'on' : 'off'}`, () => invoke('set_autostart', { enabled: !state.autostart }));
+
+  // ---- Line 1: freshness, then Refresh (or the update, when there is one)
+  const fresh = $('.fresh');
+  fresh.textContent = status.lastSuccessAt ? (stale ? `Updated ${stale.replace(/^updated /, '')}` : `Updated ${agoLabel(status.lastSuccessAt)}`) : 'Not updated yet';
+  fresh.className = stale ? 'fresh stale' : 'fresh';
+  fresh.title = 'Checked every 30 seconds while Claude is in front, every minute while it runs in the background, every 5 minutes otherwise';
   if (state.updateVersion) {
-    set('update', `Install update ${state.updateVersion}`, () => {
+    set('refresh', `Install update ${state.updateVersion}`, () => {
       note = 'Installing the update - the app will restart…';
       render();
       invoke('install_update').catch((err) => {
@@ -218,21 +215,38 @@ function render() {
       });
     });
   } else {
-    set('update', 'Check for updates', async () => {
-      note = 'Checking for updates…';
+    set('refresh', 'Refresh', async () => {
+      note = 'Refreshing…';
       render();
-      note = await invoke('check_updates');
+      state = await invoke('refresh_now');
+      note = '';
       render();
-      setTimeout(() => {
-        note = '';
-        render();
-      }, 8000);
     });
   }
-  $('.login-as').textContent = !status.loggedOut && state.accountEmail ? `Logged in as ${state.accountEmail} · ` : '';
+
+  // ---- Line 2: usage log, More / Less
+  set('log', 'Usage log', () => invoke('open_log'));
+  set('more', showMore ? 'Less ▴' : 'More ▾', () => {
+    showMore = !showMore;
+    render();
+  });
+  $('.more').hidden = !showMore;
+
+  // ---- More: login, updates, account, quit
+  set('autostart', `Open at login: ${state.autostart ? 'on' : 'off'}`, () => invoke('set_autostart', { enabled: !state.autostart }));
+  set('update', `Check for updates (v${state.version})`, async () => {
+    note = 'Checking for updates…';
+    render();
+    note = await invoke('check_updates');
+    render();
+    setTimeout(() => {
+      note = '';
+      render();
+    }, 8000);
+  });
+  $('.login-as').textContent = !status.loggedOut && state.accountEmail ? `${state.accountEmail} · ` : '';
   set('login', status.loggedOut ? 'Log in' : 'Log out', () => invoke(status.loggedOut ? 'open_login' : 'sign_out'));
   set('quit', 'Quit', () => invoke('quit_app'));
-  $('.version').textContent = `v${state.version}`;
 
   fitWindow();
 }

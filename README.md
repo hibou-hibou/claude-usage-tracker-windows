@@ -136,8 +136,14 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
 
 ## Changelog
 
-### Mac — not yet released
-- No change in behaviour: the "Updated … ago" helper moved into code shared with Windows.
+### Mac 0.2.7
+- **Compact panel:** the bottom is two lines - "Updated 10s ago · Refresh" and "Usage log ·
+  More" - with Open at login, Check for updates (and the version), your login, Log out and Quit
+  under **More**. An available update replaces "Refresh" with "Install update …"; problems and
+  notes still show above. How often it checks is in the tooltip on "Updated …".
+- The "Pill shows the account you're using" line is gone; account links appear only when there's
+  something to do (pin the account you're viewing, or go back to following the one in use).
+- (The "Updated … ago" helper moved into code shared with Windows.)
 
 ### Mac 0.2.6
 - The pill's panel shows **which claude.ai login the app uses** ("Logged in as …"), right before
