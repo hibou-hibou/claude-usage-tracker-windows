@@ -77,7 +77,11 @@ function render() {
   } else {
     usageRows(viewEntry).forEach(({ label, block }) => barsEl.append(barRow(label, block)));
   }
-  freshnessEl.textContent = stale ? stale.charAt(0).toUpperCase() + stale.slice(1) : 'Unofficial claude.ai usage';
+  freshnessEl.textContent = stale
+    ? stale.charAt(0).toUpperCase() + stale.slice(1)
+    : status.lastSuccessAt
+      ? `Updated ${agoLabel(status.lastSuccessAt)}`
+      : 'Unofficial claude.ai usage';
   freshnessEl.className = stale ? 'stale' : '';
   fitWindow();
 }
@@ -120,3 +124,7 @@ invoke('get_state').then((s) => {
   render();
 });
 keepFresh(render);
+// Keep "Updated Xs ago" ticking while the panel is open.
+setInterval(() => {
+  if (open) render();
+}, 5000);

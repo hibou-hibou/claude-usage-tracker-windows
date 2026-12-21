@@ -136,6 +136,9 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
 
 ## Changelog
 
+### Mac — not yet released
+- No change in behaviour: the "Updated … ago" helper moved into code shared with Windows.
+
 ### Mac 0.2.6
 - The pill's panel shows **which claude.ai login the app uses** ("Logged in as …"), right before
   Log out.
@@ -185,13 +188,15 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
   in front (also over full-screen Claude, without taking focus from it). A menu-bar app with no
   Dock icon; opens at login and updates itself from its own Mac update feed.
 
-### Windows — not yet released
-- No change in behaviour: the code that finds Claude Desktop and places the pill was reorganised to
-  share the pill logic with the Mac version, and the shared code gained what Mac 0.2.1 needs
-  (account follow-mode, pill commands, closing the pill's panel when another app comes to the
-  front, faster checks while Claude is in front, App Nap, reading the login's email and timing Claude
-  use without usage changes) - off, unused or not shown on Windows yet (the email is fetched but
-  only the Mac panel displays it). Ships with the next Windows release.
+### Windows 0.2.0
+- **The pill stays on Claude's main window** when Claude opens a dialog (e.g. the "Add folders"
+  file picker) instead of jumping to the dialog's corner.
+- The click-view and the pill's panel say **when the numbers were last updated** ("Updated 25s
+  ago").
+- The tray menu shows **which claude.ai login the app uses** ("Logged in as …"), right above
+  Log out.
+- Under the hood: the code was reorganised to share it with the new Mac version; nothing else
+  changes on Windows.
 
 ### Windows 0.1.0
 - First version: tray icon with usage %, click-view with 5-hour / weekly / per-model (Fable)

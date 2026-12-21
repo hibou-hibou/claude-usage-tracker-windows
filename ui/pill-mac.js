@@ -64,14 +64,6 @@ function barRow(label, block) {
   return row;
 }
 
-// "just now" / "25s ago" / "3m ago" for the last successful check.
-function agoLabel(ts) {
-  const secs = Math.max(0, Math.round((Date.now() - ts) / 1000));
-  if (secs < 5) return 'just now';
-  if (secs < 60) return `${secs}s ago`;
-  return `${Math.round(secs / 60)}m ago`;
-}
-
 function link(text, onClick) {
   const a = document.createElement('a');
   a.textContent = text;

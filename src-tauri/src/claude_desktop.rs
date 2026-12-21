@@ -48,7 +48,7 @@ mod imp {
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     };
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetClassNameW, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+        GetAncestor, GetClassNameW, GetForegroundWindow, GA_ROOTOWNER, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
         IsWindowVisible, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE,
         SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     };
@@ -139,10 +139,17 @@ mod imp {
             let is_console = class == "ConsoleWindowClass" || class == "CASCADIA_HOSTING_WINDOW_CLASS";
             let is_claude = !is_console
                 && process_exe_name(pid).map_or(false, |exe| exe.eq_ignore_ascii_case(CLAUDE_EXE));
-            if !is_claude || IsIconic(hwnd).as_bool() {
+            if !is_claude {
                 return Some(Front::Other);
             }
-            Some(visible_frame(hwnd).map_or(Front::Other, Front::Claude))
+            // Claude's dialogs (e.g. the "Add folders" file picker) are owned
+            // by its main window: attach the pill to that, not to the dialog.
+            let owner = GetAncestor(hwnd, GA_ROOTOWNER);
+            let main = if owner.0.is_null() { hwnd } else { owner };
+            if IsIconic(main).as_bool() {
+                return Some(Front::Other);
+            }
+            Some(visible_frame(main).map_or(Front::Other, Front::Claude))
         }
     }
 

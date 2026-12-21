@@ -91,6 +91,7 @@ struct SavedFile {
 }
 
 struct MenuHandles {
+    account: MenuItem<tauri::Wry>,
     login: MenuItem<tauri::Wry>,
     pill: CheckMenuItem<tauri::Wry>,
     autostart: CheckMenuItem<tauri::Wry>,
@@ -560,6 +561,12 @@ fn refresh_tray(app: &AppHandle) {
         let _ = tray.set_tooltip(Some(tooltip.chars().take(127).collect::<String>()));
     }
     if let Some(menu) = state.menu.lock().unwrap().as_ref() {
+        let account_text = match (logged_out, state.account_email.lock().unwrap().clone()) {
+            (false, Some(email)) => format!("Logged in as {email}"),
+            (false, None) => "Logged in to claude.ai".to_string(),
+            (true, _) => "Not logged in".to_string(),
+        };
+        let _ = menu.account.set_text(account_text);
         let _ = menu.login.set_text(if logged_out { "Log in to claude.ai…" } else { "Log out" });
         if let Some(v) = state.update_version.lock().unwrap().as_ref() {
             let _ = menu.update.set_text(format!("Install update {v} and restart"));
@@ -577,16 +584,18 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let autostart_label = if cfg!(target_os = "macos") { "Open at login" } else { "Start with Windows" };
     let autostart = CheckMenuItem::with_id(app, "autostart", autostart_label, true, autostart_on, None::<&str>)?;
     let refresh = MenuItem::with_id(app, "refresh", "Refresh now", true, None::<&str>)?;
+    // Information only (greyed out): which claude.ai login this app uses.
+    let account = MenuItem::with_id(app, "account", "Not logged in", false, None::<&str>)?;
     let login = MenuItem::with_id(app, "login", "Log out", true, None::<&str>)?;
     let update = MenuItem::with_id(app, "update", "Check for updates", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
     let sep = || PredefinedMenuItem::separator(app);
     let menu = Menu::with_items(
         app,
-        &[&show, &log, &sep()?, &pill, &autostart, &sep()?, &refresh, &login, &update, &sep()?, &quit],
+        &[&show, &log, &sep()?, &pill, &autostart, &sep()?, &refresh, &account, &login, &update, &sep()?, &quit],
     )?;
     *app.state::<AppState>().menu.lock().unwrap() =
-        Some(MenuHandles { login, pill, autostart, update });
+        Some(MenuHandles { account, login, pill, autostart, update });
 
     TrayIconBuilder::with_id("main")
         .icon(tray_icon::image(None, tray_icon::GREY))

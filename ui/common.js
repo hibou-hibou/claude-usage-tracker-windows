@@ -55,6 +55,14 @@ function staleLabel(status) {
   return hours < 48 ? `updated ${hours}h ago` : `updated ${Math.round(hours / 24)}d ago`;
 }
 
+// "just now" / "25s ago" / "3m ago" for the last successful check.
+function agoLabel(ts) {
+  const secs = Math.max(0, Math.round((Date.now() - ts) / 1000));
+  if (secs < 5) return 'just now';
+  if (secs < 60) return `${secs}s ago`;
+  return `${Math.round(secs / 60)}m ago`;
+}
+
 // "seven_day_fable" -> "Weekly (Fable)".
 function modelLabel(key) {
   const m = key.match(MODEL_FIELD_RE);

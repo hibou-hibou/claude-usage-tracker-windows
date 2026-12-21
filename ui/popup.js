@@ -89,9 +89,8 @@ function render() {
   } else if (status.loggedOut) {
     freshnessEl.textContent = '';
   } else {
-    freshnessEl.textContent = state.claudeRunning
-      ? 'Claude is running · refreshed every minute'
-      : 'Claude isn’t running · refreshed every 5 minutes';
+    const rate = state.claudeRunning ? 'every minute while Claude is running' : 'every 5 minutes';
+    freshnessEl.textContent = status.lastSuccessAt ? `Updated ${agoLabel(status.lastSuccessAt)} · ${rate}` : `Refreshed ${rate}`;
     freshnessEl.className = 'muted';
   }
 }
@@ -119,3 +118,7 @@ invoke('get_state').then((s) => {
   render();
 });
 keepFresh(render);
+// Keep "Updated Xs ago" ticking while the window is showing.
+setInterval(() => {
+  if (state && document.visibilityState === 'visible') render();
+}, 5000);
