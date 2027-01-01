@@ -870,6 +870,7 @@ fn start_pill_follower(app: AppHandle) {
         let mut last_set: Option<(f64, f64)> = None;
         let mut offset_dirty_since: Option<std::time::Instant> = None;
         let mut was_own_front = false;
+        let mut mouse_was_down = false;
         let mut last_tick = std::time::Instant::now();
         loop {
             std::thread::sleep(Duration::from_millis(150));
@@ -884,7 +885,7 @@ fn start_pill_follower(app: AppHandle) {
             // this app the active one; on Windows the pill never takes focus,
             // so this doesn't happen there.
             let own_front = matches!(front, Some(Front::Own));
-            if was_own_front && !own_front {
+            if (was_own_front && !own_front) || claude_desktop::clicked_outside_pill(&pill, &mut mouse_was_down) {
                 let _ = app.emit_to(PILL_WINDOW, "pill-collapse", ());
             }
             was_own_front = own_front;

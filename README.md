@@ -198,6 +198,13 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
   in front (also over full-screen Claude, without taking focus from it). A menu-bar app with no
   Dock icon; opens at login and updates itself from its own Mac update feed.
 
+### Windows 0.2.1
+- **The pill really stays on Claude's main window now**, including when a Save dialog or file
+  picker is open: it attaches to Claude's largest window instead of relying on which window owns
+  the dialog (0.2.0's fix missed dialogs that aren't owned by the main window).
+- **Clicking anywhere outside the pill closes its panel**, including clicks inside Claude.
+- (Removed an unused internal dependency.)
+
 ### Windows 0.2.0
 - **The pill stays on Claude's main window** when Claude opens a dialog (e.g. the "Add folders"
   file picker) instead of jumping to the dialog's corner.

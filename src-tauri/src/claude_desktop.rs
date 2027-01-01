@@ -47,8 +47,11 @@ mod imp {
     use windows::Win32::System::Threading::{
         OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
     };
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{LPARAM, POINT};
+    use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GetAncestor, GetClassNameW, GetForegroundWindow, GA_ROOTOWNER, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
+        EnumWindows, GetClassNameW, GetCursorPos, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId, IsIconic,
         IsWindowVisible, SetWindowLongPtrW, SetWindowPos, ShowWindow, GWL_EXSTYLE, HWND_TOPMOST, SWP_NOACTIVATE,
         SWP_NOSIZE, SWP_SHOWWINDOW, SW_HIDE, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
     };
@@ -122,6 +125,56 @@ mod imp {
         }
     }
 
+    /// The largest visible, non-minimised top-level window of a process.
+    fn largest_window_of(pid: u32) -> Option<Frame> {
+        struct Search {
+            pid: u32,
+            best: Option<(f64, Frame)>,
+        }
+        unsafe extern "system" fn visit(hwnd: HWND, data: LPARAM) -> BOOL {
+            let search = &mut *(data.0 as *mut Search);
+            let mut owner_pid = 0u32;
+            GetWindowThreadProcessId(hwnd, Some(&mut owner_pid));
+            if owner_pid == search.pid && IsWindowVisible(hwnd).as_bool() && !IsIconic(hwnd).as_bool() {
+                if let Some(f) = visible_frame(hwnd) {
+                    let area = (f.right - f.left) * (f.bottom - f.top);
+                    if area > 0.0 && search.best.map_or(true, |(a, _)| area > a) {
+                        search.best = Some((area, f));
+                    }
+                }
+            }
+            BOOL(1) // keep going
+        }
+        let mut search = Search { pid, best: None };
+        unsafe {
+            let _ = EnumWindows(Some(visit), LPARAM(&mut search as *mut Search as isize));
+        }
+        search.best.map(|(_, f)| f)
+    }
+
+    /// Whether the left mouse button went down outside the pill since the
+    /// last call - used to close the pill's panel when you click anywhere
+    /// else (the pill never takes focus on Windows, so there's no "focus
+    /// lost" to react to).
+    pub fn clicked_outside_pill(w: &WebviewWindow, was_down: &mut bool) -> bool {
+        let state = unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) } as u16;
+        // High bit: down now. Low bit: pressed since the previous check (so
+        // a quick click between two checks isn't missed).
+        let down = state & 0x8000 != 0;
+        let new_press = (down && !*was_down) || state & 1 != 0;
+        *was_down = down;
+        if !new_press || !pill_visible(w) {
+            return false;
+        }
+        let mut cursor = POINT::default();
+        let Some(pill) = pill_frame(w) else { return false };
+        if unsafe { GetCursorPos(&mut cursor) }.is_err() {
+            return false;
+        }
+        let (x, y) = (cursor.x as f64, cursor.y as f64);
+        x < pill.left || x >= pill.right || y < pill.top || y >= pill.bottom
+    }
+
     pub fn front() -> Option<Front> {
         unsafe {
             let hwnd = GetForegroundWindow();
@@ -142,14 +195,11 @@ mod imp {
             if !is_claude {
                 return Some(Front::Other);
             }
-            // Claude's dialogs (e.g. the "Add folders" file picker) are owned
-            // by its main window: attach the pill to that, not to the dialog.
-            let owner = GetAncestor(hwnd, GA_ROOTOWNER);
-            let main = if owner.0.is_null() { hwnd } else { owner };
-            if IsIconic(main).as_bool() {
-                return Some(Front::Other);
-            }
-            Some(visible_frame(main).map_or(Front::Other, Front::Claude))
+            // Claude is in front - attach to its main window (its largest
+            // visible one), not to whatever dialog of its is on top, such as
+            // a Save or "Add folders" file picker. (Not every such dialog is
+            // owned by the main window, so the owner can't be relied on.)
+            Some(largest_window_of(pid).map_or(Front::Other, Front::Claude))
         }
     }
 
@@ -431,6 +481,12 @@ mod imp {
     pub fn hide_pill(w: &WebviewWindow) {
         let _ = w.hide();
     }
+
+    /// Not needed on the Mac: clicking the pill makes this app active, and
+    /// the panel closes when it stops being active.
+    pub fn clicked_outside_pill(_: &WebviewWindow, _: &mut bool) -> bool {
+        false
+    }
 }
 
 // Other platforms (development builds only): no Claude Desktop detection.
@@ -458,6 +514,9 @@ mod imp {
     }
     pub fn hide_pill(_: &WebviewWindow) {}
     pub fn prevent_app_nap() {}
+    pub fn clicked_outside_pill(_: &WebviewWindow, _: &mut bool) -> bool {
+        false
+    }
 }
 
 pub use imp::*;

@@ -115,6 +115,14 @@ document.getElementById('hide-pill').addEventListener('click', () => {
   invoke('set_pill_enabled', { enabled: false });
 });
 
+// A click anywhere outside the pill closes its panel.
+listen('pill-collapse', () => {
+  if (!open) return;
+  open = false;
+  panelEl.hidden = true;
+  render();
+});
+
 listen('state-changed', (s) => {
   state = s;
   render();
