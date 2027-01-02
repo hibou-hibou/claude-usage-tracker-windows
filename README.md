@@ -198,7 +198,7 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
   in front (also over full-screen Claude, without taking focus from it). A menu-bar app with no
   Dock icon; opens at login and updates itself from its own Mac update feed.
 
-### Windows — not yet released
+### Windows 0.2.2
 - **Opening the pill's panel no longer jumps:** it grows upward from the pill in one step instead
   of first opening downward.
 - **Updates are easier to notice:** a small **↑** on the pill and an "Install update … and restart"
