@@ -199,6 +199,8 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
   Dock icon; opens at login and updates itself from its own Mac update feed.
 
 ### Windows — not yet released
+- **Opening the pill's panel no longer jumps:** it grows upward from the pill in one step instead
+  of first opening downward.
 - **Updates are easier to notice:** a small **↑** on the pill and an "Install update … and restart"
   link in its panel, and "Update … available" at the top of the tray icon's hover text.
 

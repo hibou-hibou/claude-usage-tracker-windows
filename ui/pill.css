@@ -7,7 +7,12 @@ body {
   overflow: hidden;
 }
 
+/* Pinned to the window's bottom-right corner, so the pill never jumps while
+   the window is being resized for the panel. */
 #root {
+  position: fixed;
+  right: 0;
+  bottom: 0;
   display: inline-flex;
   flex-direction: column;
   align-items: flex-end;

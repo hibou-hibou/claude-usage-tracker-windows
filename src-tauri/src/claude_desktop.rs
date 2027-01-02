@@ -240,8 +240,27 @@ mod imp {
         }
     }
 
+    /// Resize and move in one step, keeping the bottom-right corner where it
+    /// is - so the panel grows upward from the pill instead of the window
+    /// first growing downward and then being moved back up. Leaves a hidden
+    /// pill hidden.
     pub fn resize_pill(w: &WebviewWindow, width: f64, height: f64) {
-        let _ = w.set_size(tauri::LogicalSize::new(width, height));
+        let (Some(hwnd), Some(current), Ok(scale)) = (hwnd_of(w), pill_frame(w), w.scale_factor()) else {
+            let _ = w.set_size(tauri::LogicalSize::new(width, height));
+            return;
+        };
+        let (pw, ph) = ((width * scale).round(), (height * scale).round());
+        unsafe {
+            let _ = SetWindowPos(
+                hwnd,
+                Some(HWND_TOPMOST),
+                (current.right - pw) as i32,
+                (current.bottom - ph) as i32,
+                pw as i32,
+                ph as i32,
+                SWP_NOACTIVATE,
+            );
+        }
     }
 
     pub fn prevent_app_nap() {}
