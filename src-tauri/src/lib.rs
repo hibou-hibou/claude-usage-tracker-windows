@@ -549,6 +549,10 @@ fn refresh_tray(app: &AppHandle) {
         if stale && !store.status.logged_out && store.status.last_success_at.is_some() {
             tooltip.push_str(" (out of date)");
         }
+        if let Some(v) = state.update_version.lock().unwrap().as_ref() {
+            // Put it first, so Windows' 127-character tooltip limit can't cut it off.
+            tooltip = format!("Update {v} available - click to install\n{tooltip}");
+        }
         let color = match max {
             Some(p) if !stale => tray_icon::color_for(p),
             _ => tray_icon::GREY,

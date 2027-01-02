@@ -43,6 +43,13 @@ function render() {
     pillText.textContent = parts.join(' · ');
     dotEl.style.background = stale ? '#706e6b' : colorFor(Math.max(...[five, week].filter((p) => p !== null)));
   }
+  // An update is waiting: a small arrow on the pill, and a link in the panel.
+  if (state.updateVersion) pillText.textContent += ' ↑';
+  pillEl.title = state.updateVersion
+    ? `Update ${state.updateVersion} available - click, then "Install update"`
+    : 'Claude usage - click for details, drag to move';
+  document.getElementById('update-row').hidden = !state.updateVersion;
+  document.getElementById('install-update').textContent = state.updateVersion ? `Install update ${state.updateVersion} and restart` : '';
 
   // Panel
   if (!viewOrgId || !orgs.some((o) => o.uuid === viewOrgId)) viewOrgId = state.primaryOrgId || (orgs[0] && orgs[0].uuid);
@@ -109,6 +116,12 @@ window.addEventListener('mouseup', () => {
 });
 
 document.getElementById('open-log').addEventListener('click', () => invoke('open_log'));
+document.getElementById('install-update').addEventListener('click', (e) => {
+  e.target.textContent = 'Installing - the app will restart…';
+  invoke('install_update').catch((err) => {
+    e.target.textContent = `Update failed: ${err}`;
+  });
+});
 document.getElementById('hide-pill').addEventListener('click', () => {
   open = false;
   panelEl.hidden = true;

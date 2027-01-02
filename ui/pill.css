@@ -67,3 +67,8 @@ body {
 #freshness.stale {
   color: #f5a623;
 }
+
+.panel-update {
+  font-size: 10.5px;
+  margin-top: 6px;
+}
