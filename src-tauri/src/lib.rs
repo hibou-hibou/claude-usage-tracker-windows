@@ -400,8 +400,12 @@ fn get_history(app: AppHandle) -> Value {
     json!({ "orgs": store.orgs, "history": store.history })
 }
 
+// Commands that touch windows are async: on Windows, creating a window (or
+// waiting on one) from a synchronous command deadlocks the app - the pill's
+// "Usage log" link froze it with a blank window. Async commands run off the
+// main thread, so they can't.
 #[tauri::command]
-fn clear_history(app: AppHandle) {
+async fn clear_history(app: AppHandle) {
     app.state::<AppState>().store.lock().unwrap().history.clear();
     after_change(&app);
 }
@@ -422,7 +426,7 @@ async fn refresh_if_stale(app: AppHandle) {
 }
 
 #[tauri::command]
-fn set_primary(app: AppHandle, org_id: String) {
+async fn set_primary(app: AppHandle, org_id: String) {
     {
         let state = app.state::<AppState>();
         let mut store = state.store.lock().unwrap();
@@ -436,7 +440,7 @@ fn set_primary(app: AppHandle, org_id: String) {
 
 /// Go back to showing whichever account is in use.
 #[tauri::command]
-fn set_primary_auto(app: AppHandle) {
+async fn set_primary_auto(app: AppHandle) {
     {
         let state = app.state::<AppState>();
         state.settings.lock().unwrap().primary_auto = true;
@@ -447,7 +451,7 @@ fn set_primary_auto(app: AppHandle) {
 }
 
 #[tauri::command]
-fn set_autostart(app: AppHandle, enabled: bool) {
+async fn set_autostart(app: AppHandle, enabled: bool) {
     let launcher = app.autolaunch();
     let _ = if enabled { launcher.enable() } else { launcher.disable() };
     if let Some(m) = app.state::<AppState>().menu.lock().unwrap().as_ref() {
@@ -468,32 +472,32 @@ async fn check_updates(app: AppHandle) -> String {
 }
 
 #[tauri::command]
-fn sign_out(app: AppHandle) {
+async fn sign_out(app: AppHandle) {
     log_out(&app);
 }
 
 #[tauri::command]
-fn quit_app(app: AppHandle) {
+async fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
 #[tauri::command]
-fn set_pill_enabled(app: AppHandle, enabled: bool) {
+async fn set_pill_enabled(app: AppHandle, enabled: bool) {
     set_pill(&app, enabled);
 }
 
 #[tauri::command]
-fn open_log(app: AppHandle) {
+async fn open_log(app: AppHandle) {
     show_log(&app);
 }
 
 #[tauri::command]
-fn open_login(app: AppHandle) {
+async fn open_login(app: AppHandle) {
     show_login(&app);
 }
 
 #[tauri::command]
-fn pill_resize(app: AppHandle, width: f64, height: f64) {
+async fn pill_resize(app: AppHandle, width: f64, height: f64) {
     if let Some(w) = app.get_webview_window(PILL_WINDOW) {
         claude_desktop::resize_pill(&w, width.clamp(40.0, 400.0), height.clamp(20.0, 600.0));
     }

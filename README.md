@@ -137,6 +137,8 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
 ## Changelog
 
 ### Mac — not yet released
+- No change in behaviour: app commands that touch windows now run asynchronously (needed on
+  Windows to avoid a freeze; harmless on the Mac).
 - In the panel's More section, the version is shown as plain text before the link:
   "v0.2.7 · check for updates".
 
@@ -197,6 +199,11 @@ be run by hand from the Actions tab). Both need two repository secrets: `TAURI_S
   dot, the click-view, the usage log, and the floating pill over the Claude desktop app while it's
   in front (also over full-screen Claude, without taking focus from it). A menu-bar app with no
   Dock icon; opens at login and updates itself from its own Mac update feed.
+
+### Windows 0.2.3
+- **Fix: the pill's "Usage log" link froze the app** (a blank log window that wouldn't close, and
+  no update checks until the app was ended in Task Manager). Commands that open or change windows
+  no longer run in a way that can deadlock on Windows.
 
 ### Windows 0.2.2
 - **Opening the pill's panel no longer jumps:** it grows upward from the pill in one step instead
